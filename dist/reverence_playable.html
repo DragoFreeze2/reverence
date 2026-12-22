@@ -2650,6 +2650,243 @@ select.forge-select {
   }
 }
 
+/* ==========================================================================
+   SOULS-STYLE SLOW-FADE BLACKOUT DEATH OVERLAY ("D E D / Maybe him skill issue?")
+   ========================================================================== */
+body.death-blackout #hud-layer,
+body.death-blackout #touch-controls,
+body.death-blackout #dc-compare-tray,
+body.death-blackout #interact-banner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.35s ease-out;
+}
+
+.souls-death-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: transparent;
+  overflow: hidden;
+}
+
+.souls-death-overlay.hidden {
+  display: none;
+}
+
+.souls-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 150px;
+  transform: translateY(-56%);
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(18, 2, 5, 0.72) 26%,
+    rgba(28, 3, 7, 0.86) 50%,
+    rgba(18, 2, 5, 0.72) 74%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  opacity: 0;
+}
+
+.souls-death-overlay.is-active .souls-band {
+  animation: soulsBandIn 1.6s cubic-bezier(0.22, 0.61, 0.36, 1) 0.15s forwards;
+}
+
+.souls-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 20px;
+  transform: translateY(-8%);
+}
+
+.souls-headline {
+  font-family: Georgia, 'Times New Roman', 'Palatino Linotype', serif;
+  font-size: clamp(46px, 8.5vw, 78px);
+  font-weight: 400;
+  line-height: 1;
+  color: #b81d2a;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  text-shadow:
+    0 0 24px rgba(190, 22, 36, 0.75),
+    0 0 54px rgba(130, 8, 18, 0.55),
+    0 3px 10px rgba(0, 0, 0, 0.96);
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.souls-death-overlay.is-active .souls-headline {
+  animation: soulsTitleIn 2.5s cubic-bezier(0.16, 0.84, 0.44, 1) 0.3s forwards;
+}
+
+.souls-subline {
+  margin-top: 10px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(14px, 2.2vw, 20px);
+  font-style: italic;
+  letter-spacing: 0.14em;
+  color: #d6c5a3;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px rgba(180, 145, 86, 0.28);
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.souls-death-overlay.is-active .souls-subline {
+  animation: soulsSubIn 1.8s ease-out 1.15s forwards;
+}
+
+.souls-actions {
+  margin-top: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+
+.souls-death-overlay.is-active .souls-actions {
+  animation: soulsActionsIn 1.15s ease-out 2.05s forwards;
+}
+
+.souls-btn {
+  min-width: 112px;
+  padding: 9px 18px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #d6d0c4;
+  background: radial-gradient(ellipse at 50% 20%, rgba(28, 22, 24, 0.9) 0%, rgba(10, 8, 10, 0.94) 100%);
+  border: 1px solid rgba(210, 194, 162, 0.32);
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 245, 220, 0.12);
+  transition: transform 0.14s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.souls-btn:hover,
+.souls-btn:active {
+  transform: translateY(-1px);
+  color: #fff6e0;
+  border-color: rgba(235, 212, 164, 0.78);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.88), 0 0 16px rgba(214, 180, 118, 0.25);
+}
+
+.souls-btn-primary {
+  color: #ffd8dc;
+  border-color: rgba(196, 42, 56, 0.65);
+  background: radial-gradient(ellipse at 50% 20%, rgba(72, 12, 18, 0.92) 0%, rgba(24, 5, 8, 0.95) 100%);
+}
+
+.souls-btn-primary:hover,
+.souls-btn-primary:active {
+  color: #ffffff;
+  border-color: #e83b4a;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.9), 0 0 18px rgba(216, 36, 52, 0.45);
+}
+
+.souls-btn-gud {
+  color: #f4dfaa;
+  border-color: rgba(214, 174, 88, 0.55);
+  background: radial-gradient(ellipse at 50% 20%, rgba(48, 36, 16, 0.9) 0%, rgba(16, 12, 6, 0.94) 100%);
+}
+
+.souls-btn-gud:hover,
+.souls-btn-gud:active {
+  color: #fff8dc;
+  border-color: #f2c864;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.9), 0 0 18px rgba(235, 190, 88, 0.38);
+}
+
+@keyframes soulsBandIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes soulsTitleIn {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.18em;
+    text-indent: 0.18em;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    letter-spacing: 0.44em;
+    text-indent: 0.44em;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes soulsSubIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 0.94;
+    transform: translateY(0);
+  }
+}
+
+@keyframes soulsActionsIn {
+  0% {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}
+
+@media (max-height: 460px) {
+  .souls-band {
+    height: 120px;
+  }
+  .souls-content {
+    transform: translateY(2%);
+  }
+  .souls-headline {
+    font-size: 46px;
+  }
+  .souls-subline {
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .souls-actions {
+    margin-top: 18px;
+    gap: 10px;
+  }
+  .souls-btn {
+    min-width: 98px;
+    padding: 7px 14px;
+    font-size: 11px;
+  }
+}
+
+
 </style>
 </head>
 <body>
@@ -2956,6 +3193,20 @@ select.forge-select {
         </div>
         <div id="modal-body" class="modal-body"></div>
         <div id="modal-footer" class="modal-footer"></div>
+      </div>
+    </div>
+
+    <!-- Souls-Style Slow-Fade Death Overlay (transparent over pitch-black solo sword canvas) -->
+    <div id="souls-death-overlay" class="souls-death-overlay hidden" role="dialog" aria-label="You Died">
+      <div class="souls-band" aria-hidden="true"></div>
+      <div class="souls-content">
+        <div class="souls-headline">D E D</div>
+        <div class="souls-subline">Maybe him skill issue?</div>
+        <div class="souls-actions">
+          <button id="btn-souls-restart" class="souls-btn souls-btn-primary" type="button">RESTART</button>
+          <button id="btn-souls-gitgud" class="souls-btn souls-btn-gud" type="button">GET GUD</button>
+          <button id="btn-souls-quit" class="souls-btn" type="button">QUIT</button>
+        </div>
       </div>
     </div>
   </div>
@@ -8723,7 +8974,8 @@ select.forge-select {
     }
 
     // 8. Player (Rigged Hero Sword + 8-Node Verlet Ribbon + Grapple Chain + Orbiting Relic)
-    if (state.player) {
+    var isDeadSolo = !!(state.player && state.player.state === 'SHATTERED');
+    if (state.player && !isDeadSolo) {
       this._drawPlayer(ctx, state.player, stepDt, lightSources);
     }
 
@@ -8761,17 +9013,15 @@ select.forge-select {
     // 14. Pixel-Stepped Gothic Vignette & Hit Flash
     this._drawForegroundAtmosphere(ctx, biome, pal, state.hitFlash);
 
-    // 14a. Dramatic Crimson Shatter Vignette while Sword Shatters on Death
-    if (state.player && state.player.state === 'SHATTERED') {
+    // 14a. Souls-Style Total Blackout: everything goes pitch black EXCEPT the lone sword continuing its journey!
+    if (isDeadSolo) {
+      var dFade = clamp(state.player.deathFade !== undefined ? state.player.deathFade : 1, 0, 1);
       ctx.save();
-      ctx.fillStyle = 'rgba(28, 4, 10, 0.38)';
+      ctx.fillStyle = dFade >= 0.99 ? '#000000' : ('rgba(0, 0, 0, ' + dFade.toFixed(3) + ')');
       ctx.fillRect(0, 0, this._rw, this._rh);
-      ctx.fillStyle = 'rgba(180, 22, 42, 0.22)';
-      ctx.fillRect(0, 0, this._rw, 16);
-      ctx.fillRect(0, this._rh - 16, this._rw, 16);
-      ctx.fillRect(0, 0, 18, this._rh);
-      ctx.fillRect(this._rw - 18, 0, 18, this._rh);
       ctx.restore();
+      // Draw ONLY the hero sword + trailing crimson ribbon illuminated in the pitch-black void
+      this._drawPlayer(ctx, state.player, stepDt, null);
     }
 
     // 14b. Dead Cells High-Contrast Impact Frame (Crits / Parries / Shatters / Boss Breaks)
@@ -11131,57 +11381,16 @@ select.forge-select {
       ctx.restore();
     }
 
-    // LAYER 2 & 3: Rigged Hero Sword OR SHATTERED Spinning Metal Fragments
-    if (p.state === 'SHATTERED') {
-      if (!this._wasShattered) {
-        this._wasShattered = true;
-        this._deathShards = [];
-        for (var ds = 0; ds < 10; ds++) {
-          var da = (ds / 10) * Math.PI * 2 + Math.random() * 0.4;
-          var spd = 85 + Math.random() * 145;
-          this._deathShards.push({
-            x: cx, y: visCy,
-            vx: Math.cos(da) * spd, vy: Math.sin(da) * spd - 95,
-            rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 14,
-            w: ds < 5 ? 7 : 4, h: ds < 5 ? 3 : 3,
-            col: ds < 6 ? metal.base : '#c8a85c', hi: metal.hi
-          });
-        }
-      }
-      var floorLim = floorY || (cy + 36);
-      for (var di2 = 0; di2 < this._deathShards.length; di2++) {
-        var shd = this._deathShards[di2];
-        shd.vy += 460 * dt;
-        shd.x += shd.vx * dt;
-        shd.y += shd.vy * dt;
-        shd.rot += shd.vrot * dt;
-        if (shd.y > floorLim - 3) {
-          shd.y = floorLim - 3;
-          shd.vy = -shd.vy * 0.44;
-          shd.vx *= 0.68;
-          shd.vrot *= 0.6;
-        }
-        ctx.save();
-        ctx.translate(this._wx(shd.x), this._wy(shd.y));
-        ctx.rotate(shd.rot);
-        ctx.fillStyle = OUTLINE_COL;
-        ctx.fillRect(-Math.floor(shd.w * 0.5) - 1, -2, shd.w + 2, shd.h + 2);
-        ctx.fillStyle = shd.col;
-        ctx.fillRect(-Math.floor(shd.w * 0.5), -1, shd.w, shd.h);
-        ctx.fillStyle = shd.hi;
-        ctx.fillRect(-Math.floor(shd.w * 0.5), -1, 2, 1);
-        ctx.restore();
-      }
-    } else {
-      this._wasShattered = false;
-      var pFlash = (p.hitFlash > 0 || p.hurtFlash > 0);
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(angle);
-      ctx.scale(sx, sy);
-      if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing && !pFlash) {
-        ctx.globalAlpha = 0.45;
-      }
+    // LAYER 2 & 3: Rigged Hero Sword (stays intact & stark in the pitch-black void on death!)
+    this._wasShattered = false;
+    var pFlash = (p.hitFlash > 0 || p.hurtFlash > 0) && p.state !== 'SHATTERED';
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.scale(sx, sy);
+    if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing && !pFlash && p.state !== 'SHATTERED') {
+      ctx.globalAlpha = 0.45;
+    }
       if (nanoHero) {
         var nh = Math.round(50 * this._zoom);
         var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
@@ -11212,22 +11421,21 @@ select.forge-select {
         ctx.fillRect(0, syGlint - 2, 1, 6);
       }
       ctx.restore();
-    }
 
     // LAYER 4 (front): Perfect-Phase Pixel Ring & Block/Parry Crescent (fixed field bindings!)
     var ppTimer = p.perfectPhaseTimer > 0 ? p.perfectPhaseTimer : (p.perfectPhaseRing > 0 ? p.perfectPhaseRing : 0);
-    if (ppTimer > 0) {
+    if (ppTimer > 0 && p.state !== 'SHATTERED') {
       var pr = Math.round(14 + (1 - clamp(ppTimer * 2.5, 0, 1)) * 18);
       pixCircleRing(ctx, px, py, pr, '#ffe585', 2);
       pixCircleRing(ctx, px, py, Math.max(4, pr - 3), '#ffffff', 1);
     }
 
-    if (p.parryTimer > 0 || p.blocking || p.blockTimer > 0) {
+    if ((p.parryTimer > 0 || p.blocking || p.blockTimer > 0) && p.state !== 'SHATTERED') {
       pixArc(ctx, px + dir * 10, py, 14, -Math.PI * 0.45, Math.PI * 0.45, '#78e6ff', 3, dir < 0);
       pixArc(ctx, px + dir * 11, py, 14, -Math.PI * 0.38, Math.PI * 0.38, '#ffffff', 1, dir < 0);
     }
 
-    lights.push({ x: cx, y: cy, r: 90, color: trail.mid || '#c6d8ee', alpha: 0.14 });
+    if (lights) lights.push({ x: cx, y: cy, r: 90, color: trail.mid || '#c6d8ee', alpha: 0.14 });
   };
 
   /* --------------------------------------------------------------------------
@@ -13917,7 +14125,17 @@ select.forge-select {
       }
     }
 
-    if (this.paused || this.modalOpen || !this.player || !this.world) {
+    if (this.paused || !this.player || !this.world) {
+      this._capturePrevInput(inp);
+      return;
+    }
+
+    if (this.modalOpen) {
+      if (this.player.state === 'SHATTERED') {
+        this.time += clampedDt;
+        this._updatePlayer(clampedDt * 0.52, {});
+        this._updateCamera(clampedDt);
+      }
       this._capturePrevInput(inp);
       return;
     }
@@ -13945,7 +14163,7 @@ select.forge-select {
         this._emit('run_end', payload);
       }
     }
-    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0)) {
+    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0) && this.player.state !== 'SHATTERED') {
       this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.0, Math.min(1, clampedDt * 14));
       if (Math.abs(this.camera.zoom - 1.0) < 0.002) this.camera.zoom = 1.0;
     }
@@ -14163,7 +14381,33 @@ select.forge-select {
       p.relicOrbit.y = lerp(p.relicOrbit.y, targetOrbY, Math.min(1, dt * 10));
     }
 
-    if (p.state === 'SHATTERED') return;
+    if (p.state === 'SHATTERED') {
+      p.deathElapsed = (p.deathElapsed || 0) + dt;
+      p.deathFade = Math.min(1, (p.deathFade || 0) + dt * 3.4);
+      var prevVyD = p.vy;
+      p.vy = Math.min(820, p.vy + 1420 * dt);
+      this._moveAndCollidePlayer(dt, false, false);
+      if (p.onGround) {
+        if (!p.wasOnGround && prevVyD > 130) {
+          // Gentle metallic bounce on landing
+          p.vy = -prevVyD * 0.28;
+          p.onGround = false;
+          this._sfx('land', { intensity: 0.55 });
+        } else {
+          // Smooth slide friction until he naturally comes to a stop
+          p.vx *= Math.pow(0.32, dt);
+          if (Math.abs(p.vx) < 4) p.vx = 0;
+          var flatTarget = (p.facing >= 0 ? 1 : -1) * (Math.PI * 0.48);
+          p.bladeAngle = lerp(p.bladeAngle, flatTarget, Math.min(1, dt * 4.2));
+        }
+      } else {
+        // Low air drag: continues his journey across the black void while tumbling
+        p.vx *= Math.pow(0.92, dt);
+        p.bladeAngle += (p.deathSpinVel || (p.facing * 3.2)) * dt;
+      }
+      p.angle = p.bladeAngle;
+      return;
+    }
 
     // Non-Teleporting Grapple Chain (hook shoot -> smooth high-speed zip!)
     if (p.grappleState) {
@@ -16121,38 +16365,40 @@ select.forge-select {
         return true;
       }
 
-      // Dramatic Dead Cells Sword-Shatter Death Animation (8 spinning blade & guard debris chunks!)
+      // Souls-Style Blackout Death: everything goes pitch black EXCEPT the sword, which keeps its velocity until it stops!
       p.hp = 0;
       p.state = 'SHATTERED';
-      p.vx = 0;
-      p.vy = -40;
+      p.deathFade = 0.01;
+      p.deathElapsed = 0;
+      // Preserve live momentum (if standing almost still, give a subtle knockback drift away from the blow)
+      if (Math.abs(p.vx) < 28 && Math.abs(p.vy) < 28) {
+        var kDir = (srcX !== undefined && srcX !== null) ? (p.x + p.w * 0.5 >= srcX ? 1 : -1) : -p.facing;
+        p.vx = kDir * 145;
+        p.vy = -110;
+      } else if (p.onGround && p.vy >= 0) {
+        p.vy = Math.min(p.vy, -85);
+      }
+      p.deathSpinVel = (p.vx >= 0 ? 1 : -1) * clamp(Math.abs(p.vx) * 0.022, 1.8, 7.2);
       this.deathSeqTimer = 1.45;
-      this.slowMoTimer = 1.35;
-      this.hitstopTimer = 0.11;
-      this.impactFrameTimer = 0.085;
-      this.screenShake = 15;
-      this.hitFlash = 0.65;
-      if (this.camera) this.camera.zoom = 1.22;
+      this.slowMoTimer = 1.65;
+      this.hitstopTimer = 0.08;
+      this.impactFrameTimer = 0.06;
+      this.screenShake = 11;
+      this.hitFlash = 0.25;
+      if (this.camera) this.camera.zoom = 1.12;
       this._sfx('shatter', { pitch: 0.68 });
       this._sfx('boss_bell', { pitch: 0.85 });
       this._sfx('death');
       var dcx = p.x + p.w * 0.5;
       var dcy = p.y + p.h * 0.5;
-      this._spawnSparks(dcx, dcy, 24, '#e6f0ff', 0, -140);
-      this._spawnSparks(dcx, dcy, 16, '#e03545', 0, -90);
       this._spawnDebris(dcx, dcy, 8, 'metal_shard', '#b8c4d4', '#ffffff', 0, -210);
-      this._spawnDebris(dcx, dcy, 2, 'iron_band', '#d8b46a', '#fff0be', 0, -170);
-      this.slashArcs.push({
-        x: dcx, y: dcy, radius: 74, startAngle: 0, endAngle: Math.PI * 2,
-        facing: 1, style: 'ring',
-        color: '#ff3b52', life: 0.42, maxLife: 0.42, crit: true
-      });
       this.pendingRunEnd = {
         biome: this.biome ? this.biome.name : 'Citadel',
         sealTier: this.sealTier,
         lostShards: p.emberShards,
         stats: Object.assign({}, this.runStats)
       };
+      this._emit('death_start', this.pendingRunEnd);
     }
     return true;
   };
@@ -18666,7 +18912,13 @@ select.forge-select {
         modalSubtitle: $('modal-subtitle'),
         modalCloseBtn: $('modal-close-btn'),
         modalBody: $('modal-body'),
-        modalFooter: $('modal-footer')
+        modalFooter: $('modal-footer'),
+
+        gameShell: $('game-shell'),
+        soulsDeathOverlay: $('souls-death-overlay'),
+        btnSoulsRestart: $('btn-souls-restart'),
+        btnSoulsGitGud: $('btn-souls-gitgud'),
+        btnSoulsQuit: $('btn-souls-quit')
       };
     }
 
@@ -18679,6 +18931,38 @@ select.forge-select {
       }
       if (this.dom.tbtnInteractIcon) {
         this.dom.tbtnInteractIcon.innerHTML = iconSvg('act_enter', 'dc-icon');
+      }
+      if (this.dom.btnSoulsRestart) {
+        this.dom.btnSoulsRestart.addEventListener('click', () => {
+          this._unlockAudio();
+          this._hideSoulsDeath();
+          this.enterMonumentHub();
+          if (this.engine && typeof this.engine.startRun === 'function') {
+            this.engine.startRun();
+          }
+        });
+      }
+      if (this.dom.btnSoulsGitGud) {
+        this.dom.btnSoulsGitGud.addEventListener('click', () => {
+          this._unlockAudio();
+          this._hideSoulsDeath();
+          this.enterMonumentHub();
+          if (this.engine && this.engine.interactables && this.engine.player) {
+            const pillar = this.engine.interactables.find((it) => it.kind === 'sparring_pillar');
+            if (pillar) {
+              this.engine.player.x = pillar.x - 58;
+              this.engine.player.facing = 1;
+            }
+          }
+          this.showToast('GET GUD — PRACTICE AT THE SPARRING PILLAR', 'gold');
+        });
+      }
+      if (this.dom.btnSoulsQuit) {
+        this.dom.btnSoulsQuit.addEventListener('click', () => {
+          this._unlockAudio();
+          this._hideSoulsDeath();
+          this.returnToTitle();
+        });
       }
     }
 
@@ -19132,7 +19416,28 @@ select.forge-select {
       }
     }
 
+    _showSoulsDeath() {
+      this._hideCompareTray();
+      document.body.classList.add('death-blackout');
+      if (this.dom.soulsDeathOverlay) {
+        this.dom.soulsDeathOverlay.classList.remove('hidden');
+        this.dom.soulsDeathOverlay.classList.remove('is-active');
+        // Force reflow so Souls slow-fade CSS animations restart cleanly on every death
+        void this.dom.soulsDeathOverlay.offsetWidth;
+        this.dom.soulsDeathOverlay.classList.add('is-active');
+      }
+    }
+
+    _hideSoulsDeath() {
+      document.body.classList.remove('death-blackout');
+      if (this.dom.soulsDeathOverlay) {
+        this.dom.soulsDeathOverlay.classList.remove('is-active');
+        this.dom.soulsDeathOverlay.classList.add('hidden');
+      }
+    }
+
     enterMonumentHub() {
+      this._hideSoulsDeath();
       this.mode = 'playing';
       this.dom.titleScreen.classList.add('hidden');
       this.dom.hudLayer.classList.remove('hidden');
@@ -19145,6 +19450,7 @@ select.forge-select {
     }
 
     continueSavedRun() {
+      this._hideSoulsDeath();
       if (!this.savedRun || !this.engine || typeof this.engine.loadRunState !== 'function') {
         this.enterMonumentHub();
         return;
@@ -19159,6 +19465,7 @@ select.forge-select {
     }
 
     returnToTitle() {
+      this._hideSoulsDeath();
       this.saveAll();
       this.closeModal();
       this._hideCompareTray();
@@ -19928,13 +20235,19 @@ select.forge-select {
           this.saveAll();
           break;
 
+        case 'death_start':
+          this._showSoulsDeath();
+          break;
+
         case 'run_end':
           this._hideCompareTray();
           this.savedRun = null;
           storageRemove(STORAGE_RUN_KEY);
           if (payload && payload.meta) this.meta = mergeMetaSave(payload.meta);
           this.saveMeta();
-          this.openModal('run_end', payload || {});
+          if (this.dom.soulsDeathOverlay && this.dom.soulsDeathOverlay.classList.contains('hidden')) {
+            this._showSoulsDeath();
+          }
           break;
 
         case 'victory':

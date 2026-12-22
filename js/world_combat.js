@@ -2381,7 +2381,17 @@
       }
     }
 
-    if (this.paused || this.modalOpen || !this.player || !this.world) {
+    if (this.paused || !this.player || !this.world) {
+      this._capturePrevInput(inp);
+      return;
+    }
+
+    if (this.modalOpen) {
+      if (this.player.state === 'SHATTERED') {
+        this.time += clampedDt;
+        this._updatePlayer(clampedDt * 0.52, {});
+        this._updateCamera(clampedDt);
+      }
       this._capturePrevInput(inp);
       return;
     }
@@ -2409,7 +2419,7 @@
         this._emit('run_end', payload);
       }
     }
-    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0)) {
+    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0) && this.player.state !== 'SHATTERED') {
       this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.0, Math.min(1, clampedDt * 14));
       if (Math.abs(this.camera.zoom - 1.0) < 0.002) this.camera.zoom = 1.0;
     }
@@ -2627,7 +2637,33 @@
       p.relicOrbit.y = lerp(p.relicOrbit.y, targetOrbY, Math.min(1, dt * 10));
     }
 
-    if (p.state === 'SHATTERED') return;
+    if (p.state === 'SHATTERED') {
+      p.deathElapsed = (p.deathElapsed || 0) + dt;
+      p.deathFade = Math.min(1, (p.deathFade || 0) + dt * 3.4);
+      var prevVyD = p.vy;
+      p.vy = Math.min(820, p.vy + 1420 * dt);
+      this._moveAndCollidePlayer(dt, false, false);
+      if (p.onGround) {
+        if (!p.wasOnGround && prevVyD > 130) {
+          // Gentle metallic bounce on landing
+          p.vy = -prevVyD * 0.28;
+          p.onGround = false;
+          this._sfx('land', { intensity: 0.55 });
+        } else {
+          // Smooth slide friction until he naturally comes to a stop
+          p.vx *= Math.pow(0.32, dt);
+          if (Math.abs(p.vx) < 4) p.vx = 0;
+          var flatTarget = (p.facing >= 0 ? 1 : -1) * (Math.PI * 0.48);
+          p.bladeAngle = lerp(p.bladeAngle, flatTarget, Math.min(1, dt * 4.2));
+        }
+      } else {
+        // Low air drag: continues his journey across the black void while tumbling
+        p.vx *= Math.pow(0.92, dt);
+        p.bladeAngle += (p.deathSpinVel || (p.facing * 3.2)) * dt;
+      }
+      p.angle = p.bladeAngle;
+      return;
+    }
 
     // Non-Teleporting Grapple Chain (hook shoot -> smooth high-speed zip!)
     if (p.grappleState) {
@@ -4585,38 +4621,40 @@
         return true;
       }
 
-      // Dramatic Dead Cells Sword-Shatter Death Animation (8 spinning blade & guard debris chunks!)
+      // Souls-Style Blackout Death: everything goes pitch black EXCEPT the sword, which keeps its velocity until it stops!
       p.hp = 0;
       p.state = 'SHATTERED';
-      p.vx = 0;
-      p.vy = -40;
+      p.deathFade = 0.01;
+      p.deathElapsed = 0;
+      // Preserve live momentum (if standing almost still, give a subtle knockback drift away from the blow)
+      if (Math.abs(p.vx) < 28 && Math.abs(p.vy) < 28) {
+        var kDir = (srcX !== undefined && srcX !== null) ? (p.x + p.w * 0.5 >= srcX ? 1 : -1) : -p.facing;
+        p.vx = kDir * 145;
+        p.vy = -110;
+      } else if (p.onGround && p.vy >= 0) {
+        p.vy = Math.min(p.vy, -85);
+      }
+      p.deathSpinVel = (p.vx >= 0 ? 1 : -1) * clamp(Math.abs(p.vx) * 0.022, 1.8, 7.2);
       this.deathSeqTimer = 1.45;
-      this.slowMoTimer = 1.35;
-      this.hitstopTimer = 0.11;
-      this.impactFrameTimer = 0.085;
-      this.screenShake = 15;
-      this.hitFlash = 0.65;
-      if (this.camera) this.camera.zoom = 1.22;
+      this.slowMoTimer = 1.65;
+      this.hitstopTimer = 0.08;
+      this.impactFrameTimer = 0.06;
+      this.screenShake = 11;
+      this.hitFlash = 0.25;
+      if (this.camera) this.camera.zoom = 1.12;
       this._sfx('shatter', { pitch: 0.68 });
       this._sfx('boss_bell', { pitch: 0.85 });
       this._sfx('death');
       var dcx = p.x + p.w * 0.5;
       var dcy = p.y + p.h * 0.5;
-      this._spawnSparks(dcx, dcy, 24, '#e6f0ff', 0, -140);
-      this._spawnSparks(dcx, dcy, 16, '#e03545', 0, -90);
       this._spawnDebris(dcx, dcy, 8, 'metal_shard', '#b8c4d4', '#ffffff', 0, -210);
-      this._spawnDebris(dcx, dcy, 2, 'iron_band', '#d8b46a', '#fff0be', 0, -170);
-      this.slashArcs.push({
-        x: dcx, y: dcy, radius: 74, startAngle: 0, endAngle: Math.PI * 2,
-        facing: 1, style: 'ring',
-        color: '#ff3b52', life: 0.42, maxLife: 0.42, crit: true
-      });
       this.pendingRunEnd = {
         biome: this.biome ? this.biome.name : 'Citadel',
         sealTier: this.sealTier,
         lostShards: p.emberShards,
         stats: Object.assign({}, this.runStats)
       };
+      this._emit('death_start', this.pendingRunEnd);
     }
     return true;
   };

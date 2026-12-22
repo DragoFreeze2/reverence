@@ -1370,7 +1370,8 @@
     }
 
     // 8. Player (Rigged Hero Sword + 8-Node Verlet Ribbon + Grapple Chain + Orbiting Relic)
-    if (state.player) {
+    var isDeadSolo = !!(state.player && state.player.state === 'SHATTERED');
+    if (state.player && !isDeadSolo) {
       this._drawPlayer(ctx, state.player, stepDt, lightSources);
     }
 
@@ -1408,17 +1409,15 @@
     // 14. Pixel-Stepped Gothic Vignette & Hit Flash
     this._drawForegroundAtmosphere(ctx, biome, pal, state.hitFlash);
 
-    // 14a. Dramatic Crimson Shatter Vignette while Sword Shatters on Death
-    if (state.player && state.player.state === 'SHATTERED') {
+    // 14a. Souls-Style Total Blackout: everything goes pitch black EXCEPT the lone sword continuing its journey!
+    if (isDeadSolo) {
+      var dFade = clamp(state.player.deathFade !== undefined ? state.player.deathFade : 1, 0, 1);
       ctx.save();
-      ctx.fillStyle = 'rgba(28, 4, 10, 0.38)';
+      ctx.fillStyle = dFade >= 0.99 ? '#000000' : ('rgba(0, 0, 0, ' + dFade.toFixed(3) + ')');
       ctx.fillRect(0, 0, this._rw, this._rh);
-      ctx.fillStyle = 'rgba(180, 22, 42, 0.22)';
-      ctx.fillRect(0, 0, this._rw, 16);
-      ctx.fillRect(0, this._rh - 16, this._rw, 16);
-      ctx.fillRect(0, 0, 18, this._rh);
-      ctx.fillRect(this._rw - 18, 0, 18, this._rh);
       ctx.restore();
+      // Draw ONLY the hero sword + trailing crimson ribbon illuminated in the pitch-black void
+      this._drawPlayer(ctx, state.player, stepDt, null);
     }
 
     // 14b. Dead Cells High-Contrast Impact Frame (Crits / Parries / Shatters / Boss Breaks)
@@ -3778,57 +3777,16 @@
       ctx.restore();
     }
 
-    // LAYER 2 & 3: Rigged Hero Sword OR SHATTERED Spinning Metal Fragments
-    if (p.state === 'SHATTERED') {
-      if (!this._wasShattered) {
-        this._wasShattered = true;
-        this._deathShards = [];
-        for (var ds = 0; ds < 10; ds++) {
-          var da = (ds / 10) * Math.PI * 2 + Math.random() * 0.4;
-          var spd = 85 + Math.random() * 145;
-          this._deathShards.push({
-            x: cx, y: visCy,
-            vx: Math.cos(da) * spd, vy: Math.sin(da) * spd - 95,
-            rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 14,
-            w: ds < 5 ? 7 : 4, h: ds < 5 ? 3 : 3,
-            col: ds < 6 ? metal.base : '#c8a85c', hi: metal.hi
-          });
-        }
-      }
-      var floorLim = floorY || (cy + 36);
-      for (var di2 = 0; di2 < this._deathShards.length; di2++) {
-        var shd = this._deathShards[di2];
-        shd.vy += 460 * dt;
-        shd.x += shd.vx * dt;
-        shd.y += shd.vy * dt;
-        shd.rot += shd.vrot * dt;
-        if (shd.y > floorLim - 3) {
-          shd.y = floorLim - 3;
-          shd.vy = -shd.vy * 0.44;
-          shd.vx *= 0.68;
-          shd.vrot *= 0.6;
-        }
-        ctx.save();
-        ctx.translate(this._wx(shd.x), this._wy(shd.y));
-        ctx.rotate(shd.rot);
-        ctx.fillStyle = OUTLINE_COL;
-        ctx.fillRect(-Math.floor(shd.w * 0.5) - 1, -2, shd.w + 2, shd.h + 2);
-        ctx.fillStyle = shd.col;
-        ctx.fillRect(-Math.floor(shd.w * 0.5), -1, shd.w, shd.h);
-        ctx.fillStyle = shd.hi;
-        ctx.fillRect(-Math.floor(shd.w * 0.5), -1, 2, 1);
-        ctx.restore();
-      }
-    } else {
-      this._wasShattered = false;
-      var pFlash = (p.hitFlash > 0 || p.hurtFlash > 0);
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(angle);
-      ctx.scale(sx, sy);
-      if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing && !pFlash) {
-        ctx.globalAlpha = 0.45;
-      }
+    // LAYER 2 & 3: Rigged Hero Sword (stays intact & stark in the pitch-black void on death!)
+    this._wasShattered = false;
+    var pFlash = (p.hitFlash > 0 || p.hurtFlash > 0) && p.state !== 'SHATTERED';
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.scale(sx, sy);
+    if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing && !pFlash && p.state !== 'SHATTERED') {
+      ctx.globalAlpha = 0.45;
+    }
       if (nanoHero) {
         var nh = Math.round(50 * this._zoom);
         var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
@@ -3859,22 +3817,21 @@
         ctx.fillRect(0, syGlint - 2, 1, 6);
       }
       ctx.restore();
-    }
 
     // LAYER 4 (front): Perfect-Phase Pixel Ring & Block/Parry Crescent (fixed field bindings!)
     var ppTimer = p.perfectPhaseTimer > 0 ? p.perfectPhaseTimer : (p.perfectPhaseRing > 0 ? p.perfectPhaseRing : 0);
-    if (ppTimer > 0) {
+    if (ppTimer > 0 && p.state !== 'SHATTERED') {
       var pr = Math.round(14 + (1 - clamp(ppTimer * 2.5, 0, 1)) * 18);
       pixCircleRing(ctx, px, py, pr, '#ffe585', 2);
       pixCircleRing(ctx, px, py, Math.max(4, pr - 3), '#ffffff', 1);
     }
 
-    if (p.parryTimer > 0 || p.blocking || p.blockTimer > 0) {
+    if ((p.parryTimer > 0 || p.blocking || p.blockTimer > 0) && p.state !== 'SHATTERED') {
       pixArc(ctx, px + dir * 10, py, 14, -Math.PI * 0.45, Math.PI * 0.45, '#78e6ff', 3, dir < 0);
       pixArc(ctx, px + dir * 11, py, 14, -Math.PI * 0.38, Math.PI * 0.38, '#ffffff', 1, dir < 0);
     }
 
-    lights.push({ x: cx, y: cy, r: 90, color: trail.mid || '#c6d8ee', alpha: 0.14 });
+    if (lights) lights.push({ x: cx, y: cy, r: 90, color: trail.mid || '#c6d8ee', alpha: 0.14 });
   };
 
   /* --------------------------------------------------------------------------

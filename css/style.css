@@ -2631,3 +2631,240 @@ select.forge-select {
     padding: 8px 14px 10px;
   }
 }
+
+/* ==========================================================================
+   SOULS-STYLE SLOW-FADE BLACKOUT DEATH OVERLAY ("D E D / Maybe him skill issue?")
+   ========================================================================== */
+body.death-blackout #hud-layer,
+body.death-blackout #touch-controls,
+body.death-blackout #dc-compare-tray,
+body.death-blackout #interact-banner {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.35s ease-out;
+}
+
+.souls-death-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: transparent;
+  overflow: hidden;
+}
+
+.souls-death-overlay.hidden {
+  display: none;
+}
+
+.souls-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 150px;
+  transform: translateY(-56%);
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(18, 2, 5, 0.72) 26%,
+    rgba(28, 3, 7, 0.86) 50%,
+    rgba(18, 2, 5, 0.72) 74%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  opacity: 0;
+}
+
+.souls-death-overlay.is-active .souls-band {
+  animation: soulsBandIn 1.6s cubic-bezier(0.22, 0.61, 0.36, 1) 0.15s forwards;
+}
+
+.souls-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 20px;
+  transform: translateY(-8%);
+}
+
+.souls-headline {
+  font-family: Georgia, 'Times New Roman', 'Palatino Linotype', serif;
+  font-size: clamp(46px, 8.5vw, 78px);
+  font-weight: 400;
+  line-height: 1;
+  color: #b81d2a;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  text-shadow:
+    0 0 24px rgba(190, 22, 36, 0.75),
+    0 0 54px rgba(130, 8, 18, 0.55),
+    0 3px 10px rgba(0, 0, 0, 0.96);
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.souls-death-overlay.is-active .souls-headline {
+  animation: soulsTitleIn 2.5s cubic-bezier(0.16, 0.84, 0.44, 1) 0.3s forwards;
+}
+
+.souls-subline {
+  margin-top: 10px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(14px, 2.2vw, 20px);
+  font-style: italic;
+  letter-spacing: 0.14em;
+  color: #d6c5a3;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px rgba(180, 145, 86, 0.28);
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.souls-death-overlay.is-active .souls-subline {
+  animation: soulsSubIn 1.8s ease-out 1.15s forwards;
+}
+
+.souls-actions {
+  margin-top: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+
+.souls-death-overlay.is-active .souls-actions {
+  animation: soulsActionsIn 1.15s ease-out 2.05s forwards;
+}
+
+.souls-btn {
+  min-width: 112px;
+  padding: 9px 18px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #d6d0c4;
+  background: radial-gradient(ellipse at 50% 20%, rgba(28, 22, 24, 0.9) 0%, rgba(10, 8, 10, 0.94) 100%);
+  border: 1px solid rgba(210, 194, 162, 0.32);
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 245, 220, 0.12);
+  transition: transform 0.14s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.souls-btn:hover,
+.souls-btn:active {
+  transform: translateY(-1px);
+  color: #fff6e0;
+  border-color: rgba(235, 212, 164, 0.78);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.88), 0 0 16px rgba(214, 180, 118, 0.25);
+}
+
+.souls-btn-primary {
+  color: #ffd8dc;
+  border-color: rgba(196, 42, 56, 0.65);
+  background: radial-gradient(ellipse at 50% 20%, rgba(72, 12, 18, 0.92) 0%, rgba(24, 5, 8, 0.95) 100%);
+}
+
+.souls-btn-primary:hover,
+.souls-btn-primary:active {
+  color: #ffffff;
+  border-color: #e83b4a;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.9), 0 0 18px rgba(216, 36, 52, 0.45);
+}
+
+.souls-btn-gud {
+  color: #f4dfaa;
+  border-color: rgba(214, 174, 88, 0.55);
+  background: radial-gradient(ellipse at 50% 20%, rgba(48, 36, 16, 0.9) 0%, rgba(16, 12, 6, 0.94) 100%);
+}
+
+.souls-btn-gud:hover,
+.souls-btn-gud:active {
+  color: #fff8dc;
+  border-color: #f2c864;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.9), 0 0 18px rgba(235, 190, 88, 0.38);
+}
+
+@keyframes soulsBandIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes soulsTitleIn {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.18em;
+    text-indent: 0.18em;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    letter-spacing: 0.44em;
+    text-indent: 0.44em;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes soulsSubIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 0.94;
+    transform: translateY(0);
+  }
+}
+
+@keyframes soulsActionsIn {
+  0% {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}
+
+@media (max-height: 460px) {
+  .souls-band {
+    height: 120px;
+  }
+  .souls-content {
+    transform: translateY(2%);
+  }
+  .souls-headline {
+    font-size: 46px;
+  }
+  .souls-subline {
+    font-size: 14px;
+    margin-top: 6px;
+  }
+  .souls-actions {
+    margin-top: 18px;
+    gap: 10px;
+  }
+  .souls-btn {
+    min-width: 98px;
+    padding: 7px 14px;
+    font-size: 11px;
+  }
+}
+

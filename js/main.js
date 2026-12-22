@@ -428,7 +428,13 @@
         modalSubtitle: $('modal-subtitle'),
         modalCloseBtn: $('modal-close-btn'),
         modalBody: $('modal-body'),
-        modalFooter: $('modal-footer')
+        modalFooter: $('modal-footer'),
+
+        gameShell: $('game-shell'),
+        soulsDeathOverlay: $('souls-death-overlay'),
+        btnSoulsRestart: $('btn-souls-restart'),
+        btnSoulsGitGud: $('btn-souls-gitgud'),
+        btnSoulsQuit: $('btn-souls-quit')
       };
     }
 
@@ -441,6 +447,38 @@
       }
       if (this.dom.tbtnInteractIcon) {
         this.dom.tbtnInteractIcon.innerHTML = iconSvg('act_enter', 'dc-icon');
+      }
+      if (this.dom.btnSoulsRestart) {
+        this.dom.btnSoulsRestart.addEventListener('click', () => {
+          this._unlockAudio();
+          this._hideSoulsDeath();
+          this.enterMonumentHub();
+          if (this.engine && typeof this.engine.startRun === 'function') {
+            this.engine.startRun();
+          }
+        });
+      }
+      if (this.dom.btnSoulsGitGud) {
+        this.dom.btnSoulsGitGud.addEventListener('click', () => {
+          this._unlockAudio();
+          this._hideSoulsDeath();
+          this.enterMonumentHub();
+          if (this.engine && this.engine.interactables && this.engine.player) {
+            const pillar = this.engine.interactables.find((it) => it.kind === 'sparring_pillar');
+            if (pillar) {
+              this.engine.player.x = pillar.x - 58;
+              this.engine.player.facing = 1;
+            }
+          }
+          this.showToast('GET GUD — PRACTICE AT THE SPARRING PILLAR', 'gold');
+        });
+      }
+      if (this.dom.btnSoulsQuit) {
+        this.dom.btnSoulsQuit.addEventListener('click', () => {
+          this._unlockAudio();
+          this._hideSoulsDeath();
+          this.returnToTitle();
+        });
       }
     }
 
@@ -894,7 +932,28 @@
       }
     }
 
+    _showSoulsDeath() {
+      this._hideCompareTray();
+      document.body.classList.add('death-blackout');
+      if (this.dom.soulsDeathOverlay) {
+        this.dom.soulsDeathOverlay.classList.remove('hidden');
+        this.dom.soulsDeathOverlay.classList.remove('is-active');
+        // Force reflow so Souls slow-fade CSS animations restart cleanly on every death
+        void this.dom.soulsDeathOverlay.offsetWidth;
+        this.dom.soulsDeathOverlay.classList.add('is-active');
+      }
+    }
+
+    _hideSoulsDeath() {
+      document.body.classList.remove('death-blackout');
+      if (this.dom.soulsDeathOverlay) {
+        this.dom.soulsDeathOverlay.classList.remove('is-active');
+        this.dom.soulsDeathOverlay.classList.add('hidden');
+      }
+    }
+
     enterMonumentHub() {
+      this._hideSoulsDeath();
       this.mode = 'playing';
       this.dom.titleScreen.classList.add('hidden');
       this.dom.hudLayer.classList.remove('hidden');
@@ -907,6 +966,7 @@
     }
 
     continueSavedRun() {
+      this._hideSoulsDeath();
       if (!this.savedRun || !this.engine || typeof this.engine.loadRunState !== 'function') {
         this.enterMonumentHub();
         return;
@@ -921,6 +981,7 @@
     }
 
     returnToTitle() {
+      this._hideSoulsDeath();
       this.saveAll();
       this.closeModal();
       this._hideCompareTray();
@@ -1690,13 +1751,19 @@
           this.saveAll();
           break;
 
+        case 'death_start':
+          this._showSoulsDeath();
+          break;
+
         case 'run_end':
           this._hideCompareTray();
           this.savedRun = null;
           storageRemove(STORAGE_RUN_KEY);
           if (payload && payload.meta) this.meta = mergeMetaSave(payload.meta);
           this.saveMeta();
-          this.openModal('run_end', payload || {});
+          if (this.dom.soulsDeathOverlay && this.dom.soulsDeathOverlay.classList.contains('hidden')) {
+            this._showSoulsDeath();
+          }
           break;
 
         case 'victory':
