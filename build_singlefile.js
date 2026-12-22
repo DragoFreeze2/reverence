@@ -72,6 +72,10 @@ function build() {
   // Inline Nano Banana sprite pack & dungeon backdrop into window.REV.INLINE_ASSETS
   const nanoFiles = [
     'assets/dungeon_bg.jpg',
+    'assets/bg_armory.jpg',
+    'assets/bg_foundry.jpg',
+    'assets/bg_belfry.jpg',
+    'assets/bg_sanctum.jpg',
     'assets/sprites/hero_sword.png',
     'assets/sprites/errant_halberd.png',
     'assets/sprites/shield_warden.png',

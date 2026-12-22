@@ -788,6 +788,14 @@
         this._vibrate([12, 16, 12]);
         break;
 
+      case 'prop_smash':
+        // Crisp wood crate / ceramic urn splinter burst (zero musical instruments)
+        this._impactThud(170 * pitch, 52, 0.08, 0.24 * vol);
+        this._noiseBurst(0.11, 'bandpass', 1950 * pitch, 560, 1.35, 0.30 * vol);
+        this._noiseBurst(0.07, 'highpass', 3200 * pitch, 1400, 1.1, 0.16 * vol, 0.03);
+        this._vibrate(10);
+        break;
+
       default:
         this._noiseBurst(0.05, 'bandpass', 1200, 800, 1.8, 0.12 * vol);
         break;
@@ -1293,6 +1301,7 @@
     this._world = state.world || null;
     this._activePrompt = state.activePrompt || null;
     this._enemies = state.enemies || [];
+    this._interactables = state.interactables || [];
     var tileSet = atlas && typeof atlas.getBiomeTiles === 'function' ? atlas.getBiomeTiles(biomeId, pal) : null;
 
     // 1. Pixel-Art Parallax Biome Background + Restored Weather Motes
@@ -1309,6 +1318,12 @@
     var doors = state.doors || (state.world && state.world.doors);
     if (doors && doors.length) {
       this._drawDoors(ctx, doors, lightSources);
+    }
+
+    // 2c. Breakable Dungeon Props (Crates, Barrels, Relic Urns)
+    var breakables = state.breakables || (state.world && state.world.breakables);
+    if (breakables && breakables.length) {
+      this._drawBreakables(ctx, breakables);
     }
 
     // 3. Interactables (Shrines, Pedestals, Fountains, Reward Doors, Biome Doors, Sparring Pillar)
@@ -1393,6 +1408,19 @@
     // 14. Pixel-Stepped Gothic Vignette & Hit Flash
     this._drawForegroundAtmosphere(ctx, biome, pal, state.hitFlash);
 
+    // 14a. Dramatic Crimson Shatter Vignette while Sword Shatters on Death
+    if (state.player && state.player.state === 'SHATTERED') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(28, 4, 10, 0.38)';
+      ctx.fillRect(0, 0, this._rw, this._rh);
+      ctx.fillStyle = 'rgba(180, 22, 42, 0.22)';
+      ctx.fillRect(0, 0, this._rw, 16);
+      ctx.fillRect(0, this._rh - 16, this._rw, 16);
+      ctx.fillRect(0, 0, 18, this._rh);
+      ctx.fillRect(this._rw - 18, 0, 18, this._rh);
+      ctx.restore();
+    }
+
     // 14b. Dead Cells High-Contrast Impact Frame (Crits / Parries / Shatters / Boss Breaks)
     if (state.impactFrameTimer && state.impactFrameTimer > 0) {
       ctx.save();
@@ -1473,9 +1501,11 @@
     var t = this.time;
     var fogCol = pal.fog || '#273348';
 
-    // Nano Banana Poster-Consistent Gothic Pixel-Art Dungeon Backdrop (seamless mirror-tiled parallax)
+    // Nano Banana Per-Biome Gothic Pixel-Art Dungeon Backdrop (seamless mirror-tiled parallax)
     var atlas = REV.PixelAtlas;
-    var bgImg = atlas && typeof atlas.getDungeonBg === 'function' ? atlas.getDungeonBg() : null;
+    var bgImg = atlas && typeof atlas.getBiomeBg === 'function'
+      ? atlas.getBiomeBg(biome && biome.id)
+      : (atlas && typeof atlas.getDungeonBg === 'function' ? atlas.getDungeonBg() : null);
     if (bgImg) {
       var bgScale = h / Math.max(1, bgImg.naturalHeight || bgImg.height);
       var bgW = Math.max(1, Math.round((bgImg.naturalWidth || bgImg.width) * bgScale));
@@ -1493,8 +1523,8 @@
           ctx.drawImage(bgImg, bx, 0, bgW, h);
         }
       }
-      // Darken & harmonize with per-biome tint (0.42 alpha) so foreground masonry & sprites pop
-      ctx.fillStyle = hexToRgba(pal.skyTop || '#0d1220', 0.42);
+      // Subtle biome atmospheric glaze so unique biome artwork shines while sprites pop sharply
+      ctx.fillStyle = hexToRgba(pal.skyTop || '#0d1220', 0.28);
       ctx.fillRect(0, 0, w, h);
     } else {
       // Procedural Pixel Fallback while dungeon_bg loads
@@ -1742,36 +1772,40 @@
             var airDown = getTile(tx, ty + 1) !== 1 && getTile(tx, ty + 1) !== 6;
             var airL = getTile(tx - 1, ty) !== 1 && getTile(tx - 1, ty) !== 6;
             var airR = getTile(tx + 1, ty) !== 1 && getTile(tx + 1, ty) !== 6;
+            var isDeepBuried = !airUp && !airDown && !airL && !airR;
 
-            if (tileSet && tileSet.bricks && tileSet.bricks[variant]) {
+            if (airUp && tileSet && tileSet.floorCaps && tileSet.floorCaps[variant % 2]) {
+              ctx.drawImage(tileSet.floorCaps[variant % 2], px0, py0, pw, ph);
+            } else if (isDeepBuried && tileSet && tileSet.deepStone && tileSet.deepStone[variant % 2]) {
+              ctx.drawImage(tileSet.deepStone[variant % 2], px0, py0, pw, ph);
+            } else if (tileSet && tileSet.bricks && tileSet.bricks[variant]) {
               ctx.drawImage(tileSet.bricks[variant], px0, py0, pw, ph);
             } else {
-              ctx.fillStyle = stone;
+              ctx.fillStyle = isDeepBuried ? '#0d1018' : stone;
               ctx.fillRect(px0, py0, pw, ph);
-              ctx.fillStyle = 'rgba(0,0,0,0.36)';
-              ctx.fillRect(px0, py0 + Math.floor(ph * 0.5), pw, 1);
+              if (!isDeepBuried) {
+                ctx.fillStyle = 'rgba(0,0,0,0.36)';
+                ctx.fillRect(px0, py0 + Math.floor(ph * 0.5), pw, 1);
+              }
             }
 
-            // Deep buried stone darkening for Dead Cells foreground contrast
-            if (!airUp && !airDown && !airL && !airR) {
-              ctx.fillStyle = 'rgba(5,7,14,0.44)';
-              ctx.fillRect(px0, py0, pw, ph);
-            } else {
+            // Crisp Dead Cells surface contrast & edge-bevel detail
+            if (!isDeepBuried) {
               if (airUp) {
-                ctx.fillStyle = stoneHi;
-                ctx.fillRect(px0, py0, pw, 2);
-                ctx.fillStyle = 'rgba(230,242,255,0.24)';
-                ctx.fillRect(px0, py0, pw, 1);
+                ctx.fillStyle = 'rgba(235,244,255,0.22)';
+                ctx.fillRect(px0, py0 + 1, pw, 1);
                 ctx.fillStyle = OUTLINE_COL;
                 ctx.fillRect(px0, py0 - 1, pw, 1);
-                // Subtle outer brick corner bevel cutouts
+                // Corner quoins bevel cutouts
                 if (airL) {
                   ctx.fillStyle = OUTLINE_COL;
-                  ctx.fillRect(px0, py0, 1, 1);
+                  ctx.fillRect(px0, py0, 2, 1);
+                  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+                  ctx.fillRect(px0 + 1, py0 + 1, 2, 2);
                 }
                 if (airR) {
                   ctx.fillStyle = OUTLINE_COL;
-                  ctx.fillRect(px0 + pw - 1, py0, 1, 1);
+                  ctx.fillRect(px0 + pw - 2, py0, 2, 1);
                 }
                 // Cycling 2-frame raindrop splash ticks on exposed airUp floors in rain biomes
                 if (isRainBiome && upTile === 0) {
@@ -1791,17 +1825,17 @@
                 }
               }
               if (airL) {
-                ctx.fillStyle = 'rgba(200,220,255,0.14)';
+                ctx.fillStyle = 'rgba(205,224,255,0.18)';
                 ctx.fillRect(px0, py0, 1, ph);
               }
               if (airR) {
-                ctx.fillStyle = 'rgba(0,0,0,0.45)';
+                ctx.fillStyle = 'rgba(0,0,0,0.48)';
                 ctx.fillRect(px0 + pw - 1, py0, 1, ph);
               }
               if (airDown) {
-                ctx.fillStyle = 'rgba(0,0,0,0.55)';
+                ctx.fillStyle = 'rgba(0,0,0,0.60)';
                 ctx.fillRect(px0, py0 + ph - 2, pw, 2);
-                if (tileSet && tileSet.chain && hsh > 0.91 && getTile(tx, ty + 1) === 0 && getTile(tx, ty + 2) === 0) {
+                if (tileSet && tileSet.chain && hsh > 0.89 && getTile(tx, ty + 1) === 0 && getTile(tx, ty + 2) === 0) {
                   ctx.drawImage(tileSet.chain, px0 + Math.floor((pw - 8) * 0.5), py0 + ph);
                 }
               }
@@ -1886,16 +1920,91 @@
       }
     }
 
-    // Subtle ambient dungeon warmth
+    // Midground Swaying Tattered Biome Banners (strictly anchored to overhead ceiling/beams)
+    if (world.banners && world.banners.length) {
+      for (var bi = 0; bi < world.banners.length; bi++) {
+        var bn = world.banners[bi];
+        if (!bn || bn.x < camX - 80 || bn.x > camX + viewW + 80) continue;
+        var bpx = this._wx(bn.x);
+        var bpy = this._wy(bn.y);
+        var blen = clamp(Math.round((bn.length || 72) * this._scale), 22, 54);
+        var bCol = bn.color || accent || '#a62634';
+        var bHi = '#ebd09a';
+        var bShade = 'rgba(6,8,14,0.42)';
+        // Iron banner crossbar
+        ctx.fillStyle = OUTLINE_COL;
+        ctx.fillRect(bpx - 8, bpy - 1, 16, 3);
+        ctx.fillStyle = '#7c889e';
+        ctx.fillRect(bpx - 7, bpy, 14, 1);
+        // Swaying tattered pennant strips (strictly geometric heraldic trim)
+        var swayBase = Math.sin(t * 2.1 + bi * 1.7) * 2.4;
+        for (var by = 2; by < blen; by += 2) {
+          var frac = by / blen;
+          var sOff = Math.round(frac * frac * swayBase);
+          var halfW = frac > 0.78 ? (by % 4 === 0 ? 3 : 5) : 6;
+          ctx.fillStyle = OUTLINE_COL;
+          ctx.fillRect(bpx - halfW - 1 + sOff, bpy + by, halfW * 2 + 2, 2);
+          ctx.fillStyle = bCol;
+          ctx.fillRect(bpx - halfW + sOff, bpy + by, halfW * 2, 2);
+          ctx.fillStyle = bShade;
+          ctx.fillRect(bpx + halfW - 2 + sOff, bpy + by, 2, 2);
+          // Gold geometric diamond embroidery band near top
+          if (by === 8 || by === 10) {
+            ctx.fillStyle = bHi;
+            ctx.fillRect(bpx - halfW + 1 + sOff, bpy + by, halfW * 2 - 2, 1);
+          } else if (by >= 14 && by <= 20 && Math.abs(by - 17) <= 3) {
+            var dw = 3 - Math.abs(by - 17);
+            ctx.fillStyle = bHi;
+            ctx.fillRect(bpx - dw + sOff, bpy + by, dw * 2 + 1, 1);
+          }
+        }
+      }
+    }
+
+    // Grounded Iron Floor Braziers & Warm Ambient Hearth Pools (strictly grounded on real floor!)
     var torches = world.torches || world.braziers || world.lights;
     if (torches && torches.length) {
+      var atlasB = REV.PixelAtlas;
+      var bFrame = Math.floor(t * 7) % 2;
+      var fbSpr = atlasB && typeof atlasB.getPropSprite === 'function' ? atlasB.getPropSprite('floor_brazier', bFrame) : null;
       for (var ti = 0; ti < torches.length; ti++) {
         var tr = torches[ti];
         if (tr.x < camX - 120 || tr.x > camX + viewW + 120) continue;
+        var floorY = this._findFloorY(world, tr.x, tr.y);
+        var lightY = tr.y - 8;
+        if (floorY !== null && Math.abs(floorY - tr.y) < 160 && !this._isTileSolidAt(world, tr.x, floorY - 12)) {
+          // Avoid overlapping any nearby station or sparring pillar with the tripod stand
+          var blockedByStation = false;
+          if (this._interactables && this._interactables.length) {
+            for (var si2 = 0; si2 < this._interactables.length; si2++) {
+              if (Math.abs(this._interactables[si2].x - tr.x) < 44 && Math.abs(this._interactables[si2].y - floorY) < 48) {
+                blockedByStation = true;
+                break;
+              }
+            }
+          }
+          if (!blockedByStation) {
+            // Draw grounded tripod iron brazier sitting cleanly on the flagstones
+            var bzx = this._wx(tr.x);
+            var bzy = this._wy(floorY);
+            this._drawContactShadow(ctx, bzx, bzy, 8);
+            if (fbSpr) {
+              var bw2 = Math.round(fbSpr.width * this._zoom);
+              var bh2 = Math.round(fbSpr.height * this._zoom);
+              ctx.drawImage(fbSpr, Math.round(bzx - bw2 * 0.5), Math.round(bzy - bh2), bw2, bh2);
+            }
+            // Rising 1px warm brazier spark
+            var spY = bzy - 18 - ((Math.floor(t * 20 + ti * 7)) % 14);
+            var spX = bzx + Math.round(Math.sin(t * 6 + ti) * 2);
+            ctx.fillStyle = (Math.floor(t * 10 + ti) % 2 === 0) ? '#ffe48a' : '#ff7b24';
+            ctx.fillRect(spX, spY, 1, 1);
+            lightY = floorY - 24;
+          }
+        }
         var flk = Math.sin(t * 9 + ti * 3.1) * 5;
         lights.push({
           x: tr.x,
-          y: tr.y - 8,
+          y: lightY,
           r: (tr.radius || 96) + flk,
           color: tr.color || accent || '#ff8833',
           alpha: 0.16
@@ -1904,9 +2013,45 @@
     }
   };
 
+  Renderer.prototype._isTileSolidAt = function (world, wx, wy) {
+    if (!world || !world.tiles) return false;
+    var ts = world.tileSize || 32;
+    var c = Math.floor(wx / ts);
+    var r = Math.floor(wy / ts);
+    var rows = world.rows || world.tiles.length;
+    var cols = world.cols || (world.tiles[0] ? world.tiles[0].length : 0);
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return true;
+    var v = Array.isArray(world.tiles[0]) ? world.tiles[r][c] : world.tiles[r * cols + c];
+    return v === 1 || v === 3 || v === 6;
+  };
+
   /* --------------------------------------------------------------------------
-   * 2b. Smashable Iron-Banded Doors (state.doors)
+   * 2b. Smashable Iron-Banded Doors (state.doors) & Breakable Props (state.breakables)
    * -------------------------------------------------------------------------- */
+  Renderer.prototype._drawBreakables = function (ctx, breakables) {
+    var atlas = REV.PixelAtlas;
+    for (var i = 0; i < breakables.length; i++) {
+      var bp = breakables[i];
+      if (!bp || bp.broken) continue;
+      var px = this._wx(bp.x + (bp.w || 24) * 0.5);
+      var pyBot = this._wy(bp.y + (bp.h || 26));
+      if (px < -32 || px > this._rw + 32) continue;
+      this._drawContactShadow(ctx, px, pyBot, 9);
+      var kind = bp.kind || 'crate';
+      var spr = atlas && typeof atlas.getPropSprite === 'function' ? atlas.getPropSprite(kind, 0) : null;
+      if (spr) {
+        var sw = Math.round(spr.width * this._zoom);
+        var sh = Math.round(spr.height * this._zoom);
+        ctx.drawImage(spr, Math.round(px - sw * 0.5), Math.round(pyBot - sh), sw, sh);
+      } else {
+        ctx.fillStyle = OUTLINE_COL;
+        ctx.fillRect(px - 8, pyBot - 16, 16, 16);
+        ctx.fillStyle = '#5e3f2b';
+        ctx.fillRect(px - 7, pyBot - 15, 14, 14);
+      }
+    }
+  };
+
   Renderer.prototype._drawDoors = function (ctx, doors, lights) {
     var atlas = REV.PixelAtlas;
     var spr = atlas && typeof atlas.getTintedNanoSprite === 'function'
@@ -2014,22 +2159,28 @@
   };
 
   /* --------------------------------------------------------------------------
-   * 2d. Forge Shard Stream Comet Orbs (state.shardStreams + local streams)
+   * 2d. Forge Shard Stream Comet Orbs (sleek glowing cyan-gold wisps)
    * -------------------------------------------------------------------------- */
   Renderer.prototype._drawShardStreams = function (ctx, engineStreams, dt, lights) {
-    var drawOrb = function (x, y, pxPrev, pyPrev) {
+    var drawOrb = function (x, y, pxPrev, pyPrev, pxPrev2, pyPrev2) {
       var px = this._wx(x);
       var py = this._wy(y);
-      if (pxPrev !== undefined) {
-        pixLine(ctx, px, py, this._wx(pxPrev), this._wy(pyPrev), 'rgba(92,236,255,0.55)', 2);
+      if (pxPrev2 !== undefined && pxPrev !== undefined) {
+        pixLine(ctx, this._wx(pxPrev), this._wy(pyPrev), this._wx(pxPrev2), this._wy(pyPrev2), 'rgba(72,216,255,0.28)', 1);
       }
-      ctx.fillStyle = OUTLINE_COL;
-      ctx.fillRect(px - 2, py - 2, 5, 5);
-      ctx.fillStyle = '#5cecff';
+      if (pxPrev !== undefined) {
+        pixLine(ctx, px, py, this._wx(pxPrev), this._wy(pyPrev), 'rgba(116,240,255,0.68)', 2);
+        pixLine(ctx, px, py, this._wx(pxPrev), this._wy(pyPrev), 'rgba(235,253,255,0.85)', 1);
+      }
+      // Crisp 3x3 diamond ember-shard wisp (zero bulky outline boxes)
+      ctx.fillStyle = 'rgba(92,236,255,0.55)';
+      ctx.fillRect(px - 2, py, 5, 1);
+      ctx.fillRect(px, py - 2, 1, 5);
+      ctx.fillStyle = '#8ef4ff';
       ctx.fillRect(px - 1, py - 1, 3, 3);
-      ctx.fillStyle = '#fff5b8';
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(px, py, 1, 1);
-      if (lights) lights.push({ x: x, y: y, r: 34, color: '#78e8ff', alpha: 0.25 });
+      if (lights) lights.push({ x: x, y: y, r: 28, color: '#78e8ff', alpha: 0.16 });
     }.bind(this);
 
     if (engineStreams && engineStreams.length) {
@@ -2039,19 +2190,23 @@
         var t = clamp(o.t !== undefined ? o.t : 0.5, 0, 1);
         var ox = o.x;
         var oy = o.y;
-        var prevX, prevY;
+        var prevX, prevY, prevX2, prevY2;
         if (o.sx !== undefined && o.tx !== undefined) {
           var mt = 1 - t;
           var ctrlX = (o.sx + o.tx) * 0.5;
           var ctrlY = Math.min(o.sy, o.ty) + (o.arcY || -55);
           ox = mt * mt * o.sx + 2 * mt * t * ctrlX + t * t * o.tx;
           oy = mt * mt * o.sy + 2 * mt * t * ctrlY + t * t * o.ty;
-          var pt = Math.max(0, t - 0.12);
+          var pt = Math.max(0, t - 0.10);
           var mpt = 1 - pt;
           prevX = mpt * mpt * o.sx + 2 * mpt * pt * ctrlX + pt * pt * o.tx;
           prevY = mpt * mpt * o.sy + 2 * mpt * pt * ctrlY + pt * pt * o.ty;
+          var pt2 = Math.max(0, t - 0.22);
+          var mpt2 = 1 - pt2;
+          prevX2 = mpt2 * mpt2 * o.sx + 2 * mpt2 * pt2 * ctrlX + pt2 * pt2 * o.tx;
+          prevY2 = mpt2 * mpt2 * o.sy + 2 * mpt2 * pt2 * ctrlY + pt2 * pt2 * o.ty;
         }
-        drawOrb(ox, oy, prevX, prevY);
+        drawOrb(ox, oy, prevX, prevY, prevX2, prevY2);
       }
     }
 
@@ -2069,11 +2224,15 @@
       var lcy = Math.min(lo.sy, lo.ty) + lo.arcY;
       var lx = lmt * lmt * lo.sx + 2 * lmt * lt * lcx + lt * lt * lo.tx;
       var ly = lmt * lmt * lo.sy + 2 * lmt * lt * lcy + lt * lt * lo.ty;
-      var lpt = Math.max(0, lt - 0.14);
+      var lpt = Math.max(0, lt - 0.11);
       var lmpt = 1 - lpt;
+      var lpt2 = Math.max(0, lt - 0.22);
+      var lmpt2 = 1 - lpt2;
       drawOrb(lx, ly,
         lmpt * lmpt * lo.sx + 2 * lmpt * lpt * lcx + lpt * lpt * lo.tx,
-        lmpt * lmpt * lo.sy + 2 * lmpt * lpt * lcy + lpt * lpt * lo.ty);
+        lmpt * lmpt * lo.sy + 2 * lmpt * lpt * lcy + lpt * lpt * lo.ty,
+        lmpt2 * lmpt2 * lo.sx + 2 * lmpt2 * lpt2 * lcx + lpt2 * lpt2 * lo.tx,
+        lmpt2 * lmpt2 * lo.sy + 2 * lmpt2 * lpt2 * lcy + lpt2 * lpt2 * lo.ty);
     }
   };
 
@@ -2287,6 +2446,46 @@
       ctx.fillRect(px - 3, dy - 3, 6, 6);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(px - 1, dy - 2, 2, 2);
+    } else if (kind === 'relic_pickup' && it.offer && it.offer.item && !it.used) {
+      // Hovering Virtue-tinted weapon/relic pixel icon above pedestal!
+      var oItem = it.offer.item;
+      var oSlot = it.offer.slot || 'primary';
+      var ov = Array.isArray(oItem.virtues) && oItem.virtues[0] ? oItem.virtues[0] : 'temper';
+      var vCol = ov === 'temper' ? '#ff4a58' : (ov === 'acuity' ? '#b86bff' : '#3ee69a');
+      var oy = py - sprH - 10 + bob;
+      // Subtle vertical Virtue light shimmer
+      ctx.fillStyle = hexToRgba(vCol, 0.16 + 0.08 * Math.sin(t * 4.5 + it.x));
+      ctx.fillRect(px - 6, py - sprH - 22, 12, 24);
+      // Crisp floating item silhouette (sword / shield / bow / skill prism)
+      if (oSlot === 'primary') {
+        pixLine(ctx, px - 5, oy + 5, px + 5, oy - 5, OUTLINE_COL, 4);
+        pixLine(ctx, px - 4, oy + 4, px + 4, oy - 4, '#e6f0ff', 2);
+        pixLine(ctx, px - 5, oy + 1, px - 1, oy + 5, vCol, 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px + 3, oy - 4, 2, 2);
+      } else if (oSlot === 'secondary') {
+        var sid = String(oItem.id || '').toLowerCase();
+        if (sid.indexOf('shield') !== -1 || sid.indexOf('buckler') !== -1) {
+          ctx.fillStyle = OUTLINE_COL;
+          ctx.fillRect(px - 5, oy - 6, 10, 12);
+          ctx.fillStyle = vCol;
+          ctx.fillRect(px - 4, oy - 5, 8, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(px - 2, oy - 4, 2, 7);
+        } else {
+          pixArc(ctx, px - 2, oy, 6, -Math.PI * 0.45, Math.PI * 0.45, vCol, 2, false);
+          pixLine(ctx, px - 3, oy, px + 6, oy, '#ffffff', 1);
+        }
+      } else {
+        // Skill relic crystal hex
+        ctx.fillStyle = OUTLINE_COL;
+        ctx.fillRect(px - 4, oy - 5, 9, 10);
+        ctx.fillStyle = vCol;
+        ctx.fillRect(px - 3, oy - 4, 7, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px - 1, oy - 2, 3, 3);
+      }
+      lightCol = vCol;
     } else if (kind === 'healing_fountain') {
       var dryBasin = !!it.dry || it.charges === 0 || it.chargesToGrant === 0;
       if (!dryBasin && !it.used) {
@@ -2354,7 +2553,18 @@
         drawPixelTextSafe(ctx, crest, px, py - sprH - 11, it.locked ? '#ff8a94' : '#fff2cc', OUTLINE_COL, 1, 'center');
       }
     } else if (kind === 'grand_forge' && it.pulseTimer && it.pulseTimer > 0) {
-      pixCircleRing(ctx, px, py - Math.round(sprH * 0.5), Math.round(14 + (0.25 - it.pulseTimer) * 60), '#ffbe55', 2);
+      // Warm internal forge hearth flare + rising incandescent sparks (zero flat yellow outline ring!)
+      var pf = clamp(it.pulseTimer / 0.25, 0, 1);
+      ctx.fillStyle = hexToRgba('#ffaa38', pf * 0.45);
+      ctx.fillRect(px - 7, py - Math.round(sprH * 0.44), 14, 11);
+      ctx.fillStyle = hexToRgba('#fff5c2', pf * 0.78);
+      ctx.fillRect(px - 3, py - Math.round(sprH * 0.36), 6, 6);
+      for (var fs = 0; fs < 4; fs++) {
+        var fsx = px + Math.round(Math.sin(t * 18 + fs * 2.1) * 7);
+        var fsy = py - Math.round(sprH * 0.45) - Math.round((1 - pf) * 18 + fs * 3);
+        ctx.fillStyle = fs % 2 === 0 ? '#78f0ff' : '#ffe27a';
+        ctx.fillRect(fsx, fsy, 1, 2);
+      }
     }
 
     if (!it.used || propKey === 'monument' || propKey === 'grand_forge' || propKey === 'reforge_anvil' || propKey === 'biome_exit' || propKey === 'reward_door') {
@@ -3260,7 +3470,7 @@
     var dashing = !!p.isDashing || p.dashTimer > 0;
     var wallSlide = !!p.wallSlide || !!p.onWall;
     var plunging = !!p.isPlunging || !!p.plunging || p.state === 'PLUNGE_SLAM';
-    var bob = (dashing || plunging || p.attackTimer > 0) ? 0 : Math.sin(t * 5.2) * 2.2;
+    var bob = (dashing || plunging || p.attackTimer > 0) ? 0 : Math.sin(t * 4.2) * 2.8;
     var sx = p.squashX || 1;
     var sy = p.squashY || 1;
 
@@ -3268,16 +3478,16 @@
     var angle = baseAng;
     if (plunging) angle = Math.PI;
     else if (dashing) angle = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    else if (wallSlide) angle = dir > 0 ? Math.PI * 0.42 : -Math.PI * 0.42;
+    else if (wallSlide) angle = (p.wallDir || dir) > 0 ? Math.PI * 0.46 : -Math.PI * 0.46;
     else if (p.attackAngle !== undefined && p.attackTimer > 0 && p.bladeAngle === undefined) angle = p.attackAngle;
     else if (p.spinAngle) angle = p.spinAngle;
 
     var angVel = clamp((angle - this._prevBladeAngle) / Math.max(0.008, dt), -40, 40);
     this._prevBladeAngle = angle;
 
-    // Lift hovering hero sword & pommel ribbon above stone floor bricks (keep world hitbox unchanged!)
-    var hoverLiftPix = plunging ? 0 : 7;
-    var hoverLiftWorld = plunging ? 0 : 10;
+    // Lift hovering hero sword & pommel ribbon cleanly above stone floor bricks (keep world hitbox unchanged!)
+    var hoverLiftPix = plunging ? 0 : 9;
+    var hoverLiftWorld = plunging ? 0 : 13;
     var visCy = cy - hoverLiftWorld;
     var px = this._wx(cx);
     var py = this._wy(cy + bob) - hoverLiftPix;
@@ -3294,15 +3504,19 @@
     this._prevInWater = inWater;
 
     // Grounded contact shadow projected onto nearest floor tile beneath hovering sword
-    if (p.state !== 'SHATTERED') {
-      var floorY = this._findFloorY(this._world, baseCx, p.y + ph - 4);
-      if (floorY !== null) {
-        var alt = Math.max(0, floorY - (p.y + ph));
-        if (alt < 110) {
-          var shFactor = clamp(1 - alt / 110, 0.25, 1);
-          this._drawContactShadow(ctx, this._wx(baseCx), this._wy(floorY), Math.round(10 * shFactor));
-        }
+    var floorY = this._findFloorY(this._world, baseCx, p.y + ph - 4);
+    if (p.state !== 'SHATTERED' && floorY !== null) {
+      var alt = Math.max(0, floorY - (p.y + ph));
+      if (alt < 120) {
+        var shFactor = clamp(1 - alt / 120, 0.25, 1);
+        this._drawContactShadow(ctx, this._wx(baseCx), this._wy(floorY), Math.round(11 * shFactor));
       }
+    }
+
+    // Double-Jump high-speed spin glint ring
+    if (p.spinTimer && p.spinTimer > 0 && !plunging && !dashing) {
+      pixCircleRing(ctx, px, py, 16, 'rgba(225,244,255,0.62)', 1);
+      pixArc(ctx, px, py, 19, t * 24, t * 24 + Math.PI * 0.9, '#ffffff', 1, false);
     }
 
     // Grapple Chain: iron hook & taut pixel chain line when grappleState is active
@@ -3322,15 +3536,18 @@
       ctx.fillRect(hx, hy, 1, 1);
     }
 
-    // Dead Cells Ground-Smash pixel-stepped vertical plunge lance beam
+    // Dead Cells Ground-Smash pixel-stepped vertical plunge lance beam & supersonic shock-cone
     if (plunging && !(p.plungeWindup > 0)) {
       ctx.fillStyle = 'rgba(130,220,255,0.42)';
-      ctx.fillRect(px - 6, py - 48, 12, 66);
-      ctx.fillStyle = 'rgba(200,242,255,0.78)';
-      ctx.fillRect(px - 3, py - 38, 6, 62);
+      ctx.fillRect(px - 7, py - 52, 14, 72);
+      ctx.fillStyle = 'rgba(200,242,255,0.80)';
+      ctx.fillRect(px - 3, py - 42, 6, 66);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px - 1, py - 24, 2, 54);
-      if (lights) lights.push({ x: cx, y: cy + 24, r: 90, color: '#9ee8ff', alpha: 0.45 });
+      ctx.fillRect(px - 1, py - 26, 2, 58);
+      // Aerodynamic V-cone streaks shedding upward off sword tip
+      pixLine(ctx, px, py + 18, px - 12, py - 10, 'rgba(220,248,255,0.75)', 1);
+      pixLine(ctx, px, py + 18, px + 12, py - 10, 'rgba(220,248,255,0.75)', 1);
+      if (lights) lights.push({ x: cx, y: cy + 24, r: 96, color: '#9ee8ff', alpha: 0.48 });
     } else if (plunging && p.plungeWindup > 0) {
       var apexR = Math.round(12 + (0.065 - p.plungeWindup) * 160);
       pixCircleRing(ctx, px, py, apexR, '#e8f8ff', 2);
@@ -3388,7 +3605,7 @@
       ctx.rotate(img.angle);
       ctx.scale(img.sx || 1, img.sy || 1);
       if (img.useNano && nanoHero) {
-        var nhA = Math.round(46 * this._zoom);
+        var nhA = Math.round(50 * this._zoom);
         var nwA = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nhA / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
         var tintNano = atlas && typeof atlas.getColoredSilhouette === 'function'
           ? atlas.getColoredSilhouette('hero_after', nanoHero, img.color) : nanoHero;
@@ -3448,19 +3665,20 @@
       ctx.restore();
     }
 
-    // LAYER 1: 8-Segment Verlet Cloth Pommel Ribbon (lifted cleanly above floor bricks)
-    var pomX = cx - Math.sin(angle) * 21;
-    var pomY = visCy + bob + Math.cos(angle) * 21;
+    // LAYER 1: 8-Segment Verlet Cloth Pommel Ribbon (buoyant wind-streamed & strictly floor-clamped!)
+    var pomX = cx - Math.sin(angle) * 20;
+    var pomY = visCy + bob + Math.cos(angle) * 20;
+    var ribbonFloorLim = (floorY !== null ? floorY - 5 : p.y + ph - 3);
     if (!this.ribbonInit || this.ribbonNodes.length !== 8 || Math.hypot(pomX - this.ribbonNodes[0].x, pomY - this.ribbonNodes[0].y) > 180) {
       this.ribbonNodes = this._createRibbonChain(pomX, pomY, 8);
       this.ribbonInit = true;
     }
     this.ribbonNodes[0].x = pomX;
-    this.ribbonNodes[0].y = pomY;
+    this.ribbonNodes[0].y = Math.min(pomY, ribbonFloorLim);
     var whipX = -Math.cos(angle) * angVel * 14;
     var whipY = -Math.sin(angle) * angVel * 14;
-    var windX = -dir * 28 + Math.sin(t * 4.5) * 14 - vx * 0.09 + whipX;
-    var gravY = 34 + whipY;
+    var windX = -dir * 42 + Math.sin(t * 4.6) * 16 - vx * 0.11 + whipX;
+    var gravY = (p.state === 'SHATTERED' ? 42 : 12 + Math.cos(t * 5.2) * 8) + whipY;
     for (var rn = 1; rn < this.ribbonNodes.length; rn++) {
       var nd = this.ribbonNodes[rn];
       var nvx = (nd.x - nd.ox) * 0.86;
@@ -3469,11 +3687,14 @@
       nd.oy = nd.y;
       nd.x += nvx + windX * dt * dt * 22;
       nd.y += nvy + gravY * dt * dt * 22;
+      if (nd.y > ribbonFloorLim) {
+        nd.y = ribbonFloorLim;
+      }
     }
-    var segLen = 4.2;
+    var segLen = 4.4;
     for (var iter = 0; iter < 4; iter++) {
       this.ribbonNodes[0].x = pomX;
-      this.ribbonNodes[0].y = pomY;
+      this.ribbonNodes[0].y = Math.min(pomY, ribbonFloorLim);
       for (var c = 0; c < this.ribbonNodes.length - 1; c++) {
         var n1 = this.ribbonNodes[c];
         var n2 = this.ribbonNodes[c + 1];
@@ -3490,6 +3711,7 @@
           n2.x -= dx * diff * 0.5;
           n2.y -= dy * diff * 0.5;
         }
+        if (n2.y > ribbonFloorLim) n2.y = ribbonFloorLim;
       }
     }
     var pixRibbonPts = [];
@@ -3515,29 +3737,29 @@
       if (!this._wasShattered) {
         this._wasShattered = true;
         this._deathShards = [];
-        for (var ds = 0; ds < 8; ds++) {
-          var da = (ds / 8) * Math.PI * 2 + Math.random() * 0.4;
-          var spd = 90 + Math.random() * 140;
+        for (var ds = 0; ds < 10; ds++) {
+          var da = (ds / 10) * Math.PI * 2 + Math.random() * 0.4;
+          var spd = 85 + Math.random() * 145;
           this._deathShards.push({
             x: cx, y: visCy,
-            vx: Math.cos(da) * spd, vy: Math.sin(da) * spd - 80,
+            vx: Math.cos(da) * spd, vy: Math.sin(da) * spd - 95,
             rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 14,
-            w: ds < 4 ? 6 : 4, h: ds < 4 ? 3 : 3,
-            col: ds < 5 ? metal.base : '#c8a85c', hi: metal.hi
+            w: ds < 5 ? 7 : 4, h: ds < 5 ? 3 : 3,
+            col: ds < 6 ? metal.base : '#c8a85c', hi: metal.hi
           });
         }
       }
-      var floorLim = this._findFloorY(this._world, cx, cy) || (cy + 36);
+      var floorLim = floorY || (cy + 36);
       for (var di2 = 0; di2 < this._deathShards.length; di2++) {
         var shd = this._deathShards[di2];
-        shd.vy += 520 * dt;
+        shd.vy += 460 * dt;
         shd.x += shd.vx * dt;
         shd.y += shd.vy * dt;
         shd.rot += shd.vrot * dt;
         if (shd.y > floorLim - 3) {
           shd.y = floorLim - 3;
-          shd.vy = -shd.vy * 0.42;
-          shd.vx *= 0.65;
+          shd.vy = -shd.vy * 0.44;
+          shd.vx *= 0.68;
           shd.vrot *= 0.6;
         }
         ctx.save();
@@ -3562,7 +3784,7 @@
         ctx.globalAlpha = 0.45;
       }
       if (nanoHero) {
-        var nh = Math.round(46 * this._zoom);
+        var nh = Math.round(50 * this._zoom);
         var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
         var heroDraw = (pFlash && atlas && typeof atlas.getNanoWhite === 'function')
           ? (atlas.getNanoWhite('hero_sword') || nanoHero) : nanoHero;
@@ -3580,6 +3802,15 @@
         ctx.fillRect(-8, 4, 16, 3);
         ctx.fillStyle = '#3a2a24';
         ctx.fillRect(-2, 7, 4, 9);
+      }
+      // Subtle animated steel edge glint sweeping up the blade every ~2.4s
+      var sheenCycle = (t % 2.4);
+      if (!pFlash && sheenCycle < 0.28) {
+        var sf = sheenCycle / 0.28;
+        var syGlint = Math.round(lerp(4, -22, sf));
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.fillRect(-1, syGlint, 3, 2);
+        ctx.fillRect(0, syGlint - 2, 1, 6);
       }
       ctx.restore();
     }

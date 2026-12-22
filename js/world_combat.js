@@ -347,6 +347,7 @@
     this.shardStreams = [];
     this._shardStreamTick = 0;
     this._shardStreamCount = 0;
+    this.breakables = [];
     this.projectiles = [];
     this.deployables = [];
     this.pickups = [];
@@ -1048,6 +1049,7 @@
     this.enemies = [];
     this.boss = null;
     this.doors = [];
+    this.breakables = [];
     this.debris = [];
     this.shardStreams = [];
     this._shardStreamTick = 0;
@@ -1113,6 +1115,23 @@
     };
     this.doors.push(door);
     return door;
+  };
+
+  GameEngine.prototype._addBreakable = function (wx, floorY, kind) {
+    var k = kind || 'crate';
+    var w = k === 'urn' ? 20 : 24;
+    var h = k === 'urn' ? 24 : 26;
+    var prop = {
+      uid: this.nextEntityId++,
+      kind: k,
+      x: Math.round(wx - w * 0.5),
+      y: Math.round(floorY - h),
+      w: w,
+      h: h,
+      broken: false
+    };
+    this.breakables.push(prop);
+    return prop;
   };
 
   // --------------------------------------------------------------------------
@@ -1512,6 +1531,22 @@
         }
       }
 
+      // Grounded Smashable Dungeon Props (Crates, Barrels, Relic Urns) for tactile Dead Cells corridors
+      if (rIdx > 0) {
+        var propKinds = ['crate', 'barrel', 'urn'];
+        var propCols = [rx + 4, rx + 9, rx + 15, rx + 20];
+        var propCount = 2 + (rIdx % 2);
+        for (var pi = 0; pi < propCount; pi++) {
+          var pc = propCols[(pi + rIdx) % propCols.length];
+          var belowT = world.tiles[floorRow] ? world.tiles[floorRow][pc] : T_SOLID;
+          var aboveT = world.tiles[floorRow - 1] ? world.tiles[floorRow - 1][pc] : T_EMPTY;
+          if (belowT === T_SOLID && aboveT === T_EMPTY) {
+            var pk = propKinds[Math.floor(rng() * propKinds.length)];
+            this._addBreakable((pc + 0.5) * TILE, floorRow * TILE, pk);
+          }
+        }
+      }
+
       // Exit Gate in final room
       if (rIdx === roomCount - 1) {
         var hasBoss = !!biome.bossId;
@@ -1554,12 +1589,16 @@
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
 
-    // Practice mezzanine + Wall-Impale pillar + Smashable Practice Door
+    // Clean Practice Mezzanines + Recessed Archway with Smashable Practice Door (zero floating brick sticks!)
     this._fillTiles(world, 18, floorRow - 3, 7, 1, T_PLATFORM);
     this._fillTiles(world, 29, floorRow - 5, 7, 1, T_PLATFORM);
-    this._fillTiles(world, 44, floorRow - 7, 1, 5, T_SOLID);
-    this._fillTiles(world, 56, 2, 1, floorRow - 5, T_SOLID);
+    this._fillTiles(world, 56, 2, 2, floorRow - 5, T_SOLID);
     this._addDoor(56, floorRow, 0, 'wood_iron');
+
+    // Smashable practice crates & barrels in the Hub
+    this._addBreakable(12.5 * TILE, floorRow * TILE, 'barrel');
+    this._addBreakable(13.4 * TILE, floorRow * TILE, 'crate');
+    this._addBreakable(21 * TILE, (floorRow - 3) * TILE, 'urn');
 
     world.rooms.push({
       id: 'hub_courtyard',
@@ -1581,8 +1620,21 @@
     world.spawnX = 9 * TILE;
     world.spawnY = (floorRow - 2) * TILE;
 
-    var rng = createRng(99 + (this.metaSave.emberShards || 0));
+    var rng = createRng(99 + (this.metaSave.emberShards || 0) + Math.floor(Math.random() * 997));
+    var curPriId = (this.player && this.player.primary) ? this.player.primary.id : 'vigilant_edge';
     var starterStanceOffer = this._rollRandomRelicOffer(rng, 1, 'primary');
+    for (var tries = 0; tries < 8 && starterStanceOffer.item.id === curPriId; tries++) {
+      starterStanceOffer = this._rollRandomRelicOffer(rng, 1, 'primary');
+    }
+    if (starterStanceOffer.item.id === curPriId) {
+      var stancesList = getData().STANCES || [];
+      for (var si = 0; si < stancesList.length; si++) {
+        if (stancesList[si].id !== curPriId) {
+          starterStanceOffer = { slot: 'primary', item: this._makeGearInstance('primary', stancesList[si], 1, rng), cost: 0 };
+          break;
+        }
+      }
+    }
     starterStanceOffer.cost = 0;
     var starterRelicOffer = this._rollRandomRelicOffer(rng, 1, rng() < 0.5 ? 'secondary' : 'skill');
     starterRelicOffer.cost = 0;
@@ -2672,9 +2724,10 @@
       if (Math.random() < 0.78) {
         p.afterimages.push({ x: p.x, y: p.y, facing: p.facing, alpha: 0.65, angle: p.facing * 1.4 });
       }
-      // Smash through closed doors & cracked walls during Phase-Dash!
+      // Smash through closed doors, cracked walls & dungeon crates/barrels during Phase-Dash!
       this._checkDoorSmash(p.x - 6, p.y, p.w + 12, p.h, p.facing);
       this._checkBreakableWalls(p.x + (p.facing > 0 ? p.w - 4 : -14), p.y + 4, 18, p.h - 8, p.facing);
+      this._checkBreakableProps(p.x - 8, p.y, p.w + 16, p.h, p.facing);
 
       // Static Momentum perk: Phase-Dashing shocks passed enemies
       if (this._hasPerk('static_momentum')) {
@@ -2719,6 +2772,28 @@
       p.isPlunging = false;
     }
 
+    // Helper: trigger Plunge-Slam (works on Down + Jump OR Down + Primary Attack in midair!)
+    var startPlunge = function () {
+      p.jumpBuffer = 0;
+      p.primaryBuffer = 0;
+      p.attackSlot = null;
+      p.attackPhase = null;
+      p.swingPhase = 'none';
+      p.state = 'PLUNGE_SLAM';
+      p.isPlunging = true;
+      p.plungeWindup = 0.065;
+      p.bladeAngle = Math.PI;
+      p.angle = Math.PI;
+      p.spinTimer = 0;
+      p.spinAngle = 0;
+      p.squashX = 0.78;
+      p.squashY = 1.24;
+      p.vy = 0;
+      p.vx = 0;
+      this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.65, 10, '#d8f3ff', 0, -70);
+      this._sfx('plunge');
+    }.bind(this);
+
     // Jump / Drop-Through / Plunge / Wall-Jump (with 0.14s Wall-Coyote!)
     if (p.jumpBuffer > 0 && p.staggerTimer <= 0) {
       var activeWallDir = p.wallDir !== 0 ? p.wallDir : (p.wallCoyoteTimer > 0 ? p.wallCoyoteDir : 0);
@@ -2730,29 +2805,13 @@
         p.vy = 120;
         p.onGround = false;
       } else if (downHeld && !p.onGround) {
-        // Plunge-Strike (Ground Smash with crisp apex freeze & tip straight down!)
-        p.jumpBuffer = 0;
-        p.attackSlot = null;
-        p.attackPhase = null;
-        p.swingPhase = 'none';
-        p.state = 'PLUNGE_SLAM';
-        p.isPlunging = true;
-        p.plungeWindup = 0.065;
-        p.bladeAngle = Math.PI;
-        p.angle = Math.PI;
-        p.spinTimer = 0;
-        p.spinAngle = 0;
-        p.squashX = 0.78;
-        p.squashY = 1.24;
-        p.vy = 0;
-        p.vx = 0;
-        this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.65, 10, '#d8f3ff', 0, -70);
-        this._sfx('plunge');
+        startPlunge();
         return;
       } else if (activeWallDir !== 0 && !p.onGround) {
         // Wall-Impale Vault (Wall-Jump)
         p.jumpBuffer = 0;
         p.wallCoyoteTimer = 0;
+        p.jumpCutDone = false;
         p.facing = -activeWallDir;
         p.vx = -activeWallDir * 350;
         p.vy = -530;
@@ -2768,6 +2827,7 @@
         // Ground / Coyote Jump
         p.jumpBuffer = 0;
         p.coyoteTimer = 0;
+        p.jumpCutDone = false;
         p.onGround = false;
         p.vy = -560;
         p.jumpsLeft = 1;
@@ -2778,6 +2838,7 @@
       } else if (p.jumpsLeft > 0) {
         // Double Spin-Jump
         p.jumpBuffer = 0;
+        p.jumpCutDone = false;
         p.vy = -515;
         p.jumpsLeft--;
         p.spinTimer = 0.28;
@@ -2788,9 +2849,19 @@
       }
     }
 
-    // Start Primary or Secondary Attack
+    // Variable Jump Height: releasing Jump early cuts upward momentum for surgical Dead Cells short-hops!
+    if (!inp.jump && !p.onGround && p.vy < -210 && !p.jumpCutDone && p.wallJumpLock <= 0) {
+      p.vy *= 0.56;
+      p.jumpCutDone = true;
+    }
+
+    // Start Primary (or Down+Primary midair Plunge-Slam!) or Secondary Attack
     if (!p.attackSlot && p.staggerTimer <= 0) {
       if (p.primaryBuffer > 0) {
+        if (downHeld && !p.onGround) {
+          startPlunge();
+          return;
+        }
         p.primaryBuffer = 0;
         this._startPrimaryAttack();
       } else if (p.secondaryBuffer > 0 && p.secondaryCooldown <= 0) {
@@ -2813,6 +2884,10 @@
       if (Math.abs(moveX) > 0.1) {
         if (!p.attackSlot) p.facing = moveX > 0 ? 1 : -1;
         p.vx = clamp(p.vx + moveX * accel * dt, -maxSpd, maxSpd);
+        // Subtle kinetic floor dust puffs kicking off flagstones while sprinting
+        if (p.onGround && Math.abs(p.vx) > 220 && Math.random() < (p.speedBoostTimer > 0 ? 0.34 : 0.16)) {
+          this._spawnSparks(p.x + p.w * 0.5 - p.facing * 6, p.y + p.h - 2, 1, p.speedBoostTimer > 0 ? '#78ecff' : '#8e99ad', -p.facing * 55, -26);
+        }
       } else {
         var stepDec = decel * dt;
         if (Math.abs(p.vx) <= stepDec) p.vx = 0;
@@ -2867,7 +2942,7 @@
       else p.state = 'IDLE_HOVER';
     }
 
-    // Blade lean angle when not actively swinging
+    // Expressive Kinetic Sword Posture (Heroic Ready Poise -> Aggressive Forward Sprint Lean -> Air Pitch)
     if (p.spinTimer > 0) {
       p.spinAngle = (1 - p.spinTimer / 0.28) * Math.PI * 2 * p.facing;
     } else {
@@ -2877,7 +2952,17 @@
       if (p.spinTimer > 0) {
         p.bladeAngle = p.spinAngle;
       } else {
-        p.bladeAngle = lerp(p.bladeAngle, (p.vx / 325) * 0.28, Math.min(1, dt * 14));
+        var targetAng;
+        if (!p.onGround) {
+          targetAng = p.vy < 0 ? (p.facing * 0.28 + (p.vx / 450) * 0.16) : (p.facing * 0.50 + (p.vx / 450) * 0.14);
+        } else if (Math.abs(p.vx) > 25) {
+          var leanCap = p.speedBoostTimer > 0 ? 0.62 : 0.44;
+          targetAng = clamp((p.vx / 325) * leanCap, -leanCap, leanCap);
+        } else {
+          // Commanding ready-stance hover poise (never stiff 0° fence-post!)
+          targetAng = p.facing * 0.20 + Math.sin(this.time * 2.4) * 0.04;
+        }
+        p.bladeAngle = lerp(p.bladeAngle, targetAng, Math.min(1, dt * 14));
       }
     }
     p.angle = p.bladeAngle;
@@ -3065,6 +3150,45 @@
     return smashed;
   };
 
+  GameEngine.prototype._checkBreakableProps = function (hx, hy, hw, hh, dir) {
+    if (!this.breakables || !this.breakables.length) return false;
+    var d = dir >= 0 ? 1 : -1;
+    var smashed = false;
+    for (var i = 0; i < this.breakables.length; i++) {
+      var bp = this.breakables[i];
+      if (!bp || bp.broken) continue;
+      if (rectOverlap(hx, hy, hw, hh, bp.x - 4, bp.y - 4, bp.w + 8, bp.h + 8)) {
+        bp.broken = true;
+        smashed = true;
+        var cx = bp.x + bp.w * 0.5;
+        var cy = bp.y + bp.h * 0.5;
+        var isUrn = bp.kind === 'urn';
+        this._spawnDebris(cx, cy, isUrn ? 6 : 7, isUrn ? 'stone_chunk' : 'timber', isUrn ? '#5a637a' : '#6e472b', isUrn ? '#d4b26a' : '#a8764c', d * 210, -145);
+        if (bp.kind === 'barrel' || bp.kind === 'crate') {
+          this._spawnDebris(cx, cy, 2, 'iron_band', '#4e5869', '#a6b4c8', d * 240, -165);
+        }
+        this._spawnSparks(cx, cy, 8, isUrn ? '#f0d284' : '#d6a972', d * 120, -90);
+        this._sfx('prop_smash', { pitch: isUrn ? 1.25 : (0.9 + Math.random() * 0.2) });
+        this.screenShake = Math.max(this.screenShake, 2.5);
+        if (this.mode !== 'hub' && Math.random() < 0.42) {
+          var coinVal = 6 + ((this.biome && this.biome.tier) || 1) * 4;
+          this.pickups.push({
+            uid: this.nextEntityId++,
+            kind: 'gold',
+            type: 'gold',
+            value: coinVal,
+            x: cx,
+            y: cy - 4,
+            vx: d * (45 + Math.random() * 55),
+            vy: -175,
+            life: 25
+          });
+        }
+      }
+    }
+    return smashed;
+  };
+
   GameEngine.prototype._smashDoor = function (door, smashDir) {
     if (!door || door.state !== 'closed') return;
     var dir = smashDir >= 0 ? 1 : -1;
@@ -3131,8 +3255,9 @@
     this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 14, '#8b97ad', 0, -95);
     this._spawnDebris(p.x + p.w * 0.5, p.y + p.h - 4, 6, 'stone_chunk', '#5a6275', '#9aa6bd', 0, -180);
 
-    // Smash nearby closed doors on plunge impact
+    // Smash nearby closed doors & breakable props on plunge impact
     this._checkDoorSmash(p.x - 56, p.y - 10, p.w + 112, p.h + 20, p.facing);
+    this._checkBreakableProps(p.x - radius * 0.55, p.y - 12, p.w + radius * 1.1, p.h + 24, p.facing);
 
     // Twin expanding ground shockwave arcs
     this.slashArcs.push({
@@ -3499,9 +3624,10 @@
     var hw = reach;
     var hh = p.h + 20;
 
-    // Smash closed doors & secret cracked walls!
+    // Smash closed doors, secret cracked walls & dungeon crates/barrels!
     this._checkDoorSmash(hx, hy, hw, hh, p.facing);
     this._checkBreakableWalls(hx, hy, hw, hh, p.facing);
+    this._checkBreakableProps(hx, hy, hw, hh, p.facing);
 
     var targets = this._getAllTargets();
     var pCenter = p.x + p.w * 0.5;
@@ -5894,7 +6020,13 @@
     for (var k = this.floatingTexts.length - 1; k >= 0; k--) {
       var ft = this.floatingTexts[k];
       ft.life -= dt;
-      ft.y -= 36 * dt;
+      if (ft.vx) ft.x += ft.vx * dt;
+      if (ft.vy !== undefined) {
+        ft.y += ft.vy * dt;
+        ft.vy += (ft.grav || 0) * dt;
+      } else {
+        ft.y -= 36 * dt;
+      }
       if (ft.life <= 0) this.floatingTexts.splice(k, 1);
     }
   };
@@ -5916,14 +6048,28 @@
   };
 
   GameEngine.prototype._addFloatingText = function (x, y, text, color, big) {
+    var str = String(text || '');
+    var isNumeric = /^[+-]?\d/.test(str);
+    var yOffset = isNumeric ? 0 : -22;
+    // Nudge vertically if another floating text just spawned nearby
+    for (var i = this.floatingTexts.length - 1; i >= Math.max(0, this.floatingTexts.length - 6); i--) {
+      var prev = this.floatingTexts[i];
+      if (Math.abs(prev.x - x) < 38 && Math.abs(prev.y - (y + yOffset)) < 16) {
+        yOffset -= 16;
+      }
+    }
     this.floatingTexts.push({
-      x: x + (Math.random() - 0.5) * 16,
-      y: y,
-      text: text,
+      x: x + (Math.random() - 0.5) * (isNumeric ? 24 : 10),
+      y: y + yOffset,
+      vx: isNumeric ? ((Math.random() - 0.5) * 68) : 0,
+      vy: isNumeric ? -115 : -34,
+      grav: isNumeric ? 260 : 0,
+      text: str,
       color: color || '#ffffff',
       big: !!big,
-      life: big ? 0.95 : 0.72,
-      maxLife: big ? 0.95 : 0.72
+      crit: !!big && isNumeric,
+      life: big ? 0.92 : 0.72,
+      maxLife: big ? 0.92 : 0.72
     });
   };
 
@@ -6459,6 +6605,7 @@
       enemies: this.enemies,
       boss: this.boss,
       doors: this.doors,
+      breakables: this.breakables,
       debris: this.debris,
       shardStreams: this.shardStreams,
       transition: this.transition,

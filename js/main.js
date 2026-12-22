@@ -1590,6 +1590,7 @@
         actRow.appendChild(salBtn);
       }
 
+      if (this.dom.hudToasts) this.dom.hudToasts.innerHTML = '';
       tray.classList.remove('hidden');
     }
 
@@ -1642,14 +1643,19 @@
             this.dom.tbtnInteract.classList.remove('hidden');
             this.dom.tbtnInteractSub.textContent = payload.shortLabel || 'USE';
 
+            const touchVisible = this.dom.touchControls && !this.dom.touchControls.classList.contains('hidden');
             if (payload.kind === 'relic_pickup' && payload.offer) {
               this.dom.hudInteractBanner.classList.add('hidden');
               this._showCompareTray(payload);
             } else {
               this._hideCompareTray();
-              this.dom.hudInteractBanner.classList.remove('hidden');
-              if (this.dom.hudInteractIcon) this.dom.hudInteractIcon.innerHTML = iconSvg(icId);
-              this.dom.hudInteractText.textContent = payload.label || 'INTERACT';
+              if (touchVisible) {
+                this.dom.hudInteractBanner.classList.add('hidden');
+              } else {
+                this.dom.hudInteractBanner.classList.remove('hidden');
+                if (this.dom.hudInteractIcon) this.dom.hudInteractIcon.innerHTML = iconSvg(icId);
+                this.dom.hudInteractText.textContent = payload.label || 'INTERACT';
+              }
             }
           } else {
             this._hideCompareTray();
@@ -1715,6 +1721,7 @@
 
     showToast(text, kind) {
       if (!text) return;
+      if (this.dom.dcCompareTray && !this.dom.dcCompareTray.classList.contains('hidden')) return;
       const el = document.createElement('div');
       el.className = `toast-item ${kind === 'gold' ? 'toast-gold' : kind === 'danger' ? 'toast-danger' : ''}`;
       el.textContent = text;
@@ -1734,6 +1741,7 @@
       this._stopSwordPreview();
       this.activeModal = { type, payload: payload || {} };
       this.dom.modalBox.className = 'modal-box';
+      this.dom.modalBackdrop.classList.remove('is-death-backdrop');
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
       this.dom.modalBackdrop.classList.remove('hidden');
@@ -1787,6 +1795,7 @@
       const prev = this.activeModal;
       this._stopSwordPreview();
       this.activeModal = null;
+      this.dom.modalBackdrop.classList.remove('is-death-backdrop');
       this.dom.modalBackdrop.classList.add('hidden');
       if (!skipEngineCancel && prev && prev.type !== 'settings' && prev.type !== 'run_end' && prev.type !== 'victory') {
         if (this.engine && typeof this.engine.applyModalChoice === 'function') {
@@ -2842,14 +2851,31 @@
         ? `+${(payload && payload.shardsBanked) || 0}`
         : `-${(payload && payload.lostShards) || 0}`;
 
-      this.dom.modalTitle.textContent = isWin ? 'SEAL SHATTERED' : 'BLADE SHATTERED';
-      this.dom.modalSubtitle.textContent = biomeLabel.toUpperCase();
+      if (isWin) {
+        this.dom.modalTitle.textContent = 'SEAL SHATTERED';
+        this.dom.modalSubtitle.textContent = biomeLabel.toUpperCase();
 
-      const crest = document.createElement('div');
-      crest.className = 'summary-crest';
-      crest.style.color = isWin ? '#f2dc96' : '#e03c45';
-      crest.innerHTML = iconSvg(isWin ? 'stat_broken_seal' : 'stat_shattered_blade');
-      this.dom.modalBody.appendChild(crest);
+        const crest = document.createElement('div');
+        crest.className = 'summary-crest';
+        crest.style.color = '#f2dc96';
+        crest.innerHTML = iconSvg('stat_broken_seal');
+        this.dom.modalBody.appendChild(crest);
+      } else {
+        this.dom.modalBox.classList.add('modal-death');
+        this.dom.modalBackdrop.classList.add('is-death-backdrop');
+        this.dom.modalTitle.textContent = 'ded';
+        this.dom.modalSubtitle.textContent = 'maybe him skill issue';
+
+        const hero = document.createElement('div');
+        hero.className = 'death-hero';
+        hero.innerHTML = `
+          <div class="death-crest">${iconSvg('stat_shattered_blade')}</div>
+          <div class="death-headline">ded</div>
+          <div class="death-subline">maybe him skill issue</div>
+          <div class="death-biome-tag">${biomeLabel.toUpperCase()}</div>
+        `;
+        this.dom.modalBody.appendChild(hero);
+      }
 
       const statsGrid = document.createElement('div');
       statsGrid.className = 'dc-stat-grid';

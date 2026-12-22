@@ -425,6 +425,66 @@
       bakeBrickVariant(3, stoneDark, stoneMid, stoneHi, stoneTop, mortar, detail)
     ];
 
+    // 2 carved Dead Cells top-surface flagstone cap variants (16x16) with overhanging lip & biome accents
+    var floorCaps = [0, 1].map(function (cv) {
+      return makeSprite(16, 16, function (ctx, w, h, p) {
+        var slabHi = shadeColor(stoneHi, 1.18);
+        var slabMid = stoneHi;
+        var slabShade = stoneMid;
+        var subDark = shadeColor(stoneDark, 0.72);
+        // Sub-masonry beneath top flagstone slab
+        p.ditherRect(0, 5, 16, 11, stoneDark, subDark, 2);
+        p.hline(0, 12, 16, mortar);
+        p.vline(cv === 0 ? 6 : 9, 5, 7, mortar);
+        p.vline(cv === 0 ? 13 : 3, 13, 3, mortar);
+        p.hline(1, 13, 14, stoneMid);
+        // Thick overhanging dressed flagstone top lip (rows 0..4)
+        p.hline(0, 0, 16, mortar);
+        p.hline(0, 1, 16, slabHi);
+        p.hline(0, 2, 16, slabMid);
+        p.hline(0, 3, 16, slabShade);
+        p.hline(0, 4, 16, mortar);
+        // Crisp 1px shadow cast underneath slab lip
+        p.hline(0, 5, 16, OUTLINE);
+        // Vertical slab seam joints
+        var j1 = cv === 0 ? 7 : 5;
+        var j2 = cv === 0 ? 15 : 12;
+        p.vline(j1, 1, 3, mortar);
+        p.vline(j2, 1, 3, mortar);
+        p.px((j1 + 1) % 16, 1, stoneTop);
+        p.px((j2 + 1) % 16, 1, stoneTop);
+        // Subtle biome moss / ember-cinder / gilt overhang tufts along flagstone lip
+        if (cv === 0) {
+          p.px(2, 1, detail.mossHi); p.px(3, 1, detail.moss); p.px(3, 2, detail.moss);
+          p.px(11, 2, detail.moss); p.px(12, 3, detail.mossHi); p.px(12, 4, detail.moss);
+        } else {
+          p.px(6, 1, detail.mossHi); p.px(7, 2, detail.moss); p.px(7, 3, detail.moss);
+          p.px(14, 1, detail.moss); p.px(14, 2, detail.mossHi);
+          // Weathered crack on lower stone
+          p.px(10, 7, mortar); p.px(11, 8, mortar); p.px(10, 9, mortar);
+        }
+      });
+    });
+
+    // 2 deep buried sub-masonry tiles (16x16) so deep ground frames the scene cleanly without brick-grid noise
+    var deepStone = [0, 1].map(function (dv) {
+      return makeSprite(16, 16, function (ctx, w, h, p) {
+        var d0 = '#0b0e16';
+        var d1 = shadeColor(stoneDark, 0.42);
+        var d2 = shadeColor(stoneDark, 0.56);
+        p.ditherRect(0, 0, 16, 16, d0, d1, 3);
+        // Faint subtle recessed stonework seams
+        p.hline(0, 7, 16, '#07090f');
+        p.vline(dv === 0 ? 7 : 11, 0, 7, '#07090f');
+        p.vline(dv === 0 ? 3 : 5, 8, 8, '#07090f');
+        if (dv === 0) {
+          p.px(2, 3, d2); p.px(10, 11, d2);
+        } else {
+          p.px(13, 4, d2); p.px(6, 12, d2);
+        }
+      });
+    });
+
     // 1-way iron-bracketed platform tile (16x16) with underside shadow
     var platform = makeSprite(16, 16, function (ctx, w, h, p) {
       var woodDark = '#2b201b';
@@ -708,6 +768,8 @@
 
     var atlas = {
       bricks: bricks,
+      floorCaps: floorCaps,
+      deepStone: deepStone,
       platform: platform,
       breakable: breakable,
       breakableWall: breakableWall,
@@ -1907,6 +1969,76 @@
         p.px(8, 5 - f, '#fff5bf');
         p.outline(OUTLINE);
       });
+    } else if (k === 'crate') {
+      // 18x18 Iron-cornered oak dungeon crate (breakable prop)
+      spr = makeSprite(18, 18, function (ctx, w, h, p) {
+        var wD = '#342218', wM = '#5e3f2b', wH = '#8a6042';
+        var iD = '#2c3342', iM = '#5c687d', iH = '#99a8bf';
+        p.rect(2, 2, 14, 14, wM);
+        p.hline(2, 2, 14, wH); p.vline(2, 2, 14, wH);
+        p.hline(2, 15, 14, wD); p.vline(15, 2, 14, wD);
+        // Horizontal plank seams + diagonal cross-brace
+        p.hline(3, 6, 12, wD); p.hline(3, 11, 12, wD);
+        p.line(3, 3, 14, 14, wH);
+        p.line(3, 4, 13, 14, wD);
+        // Iron corner brackets & rivets
+        p.rect(2, 2, 3, 3, iM); p.px(2, 2, iH);
+        p.rect(13, 2, 3, 3, iM); p.px(13, 2, iH);
+        p.rect(2, 13, 3, 3, iD); p.px(3, 13, iM);
+        p.rect(13, 13, 3, 3, iD); p.px(14, 13, iM);
+        p.outline(OUTLINE);
+      });
+    } else if (k === 'barrel') {
+      // 16x18 Iron-hooped oak dungeon barrel (breakable prop)
+      spr = makeSprite(16, 18, function (ctx, w, h, p) {
+        var wD = '#332018', wM = '#5e3c2a', wH = '#8c5e42';
+        var iD = '#272d3a', iM = '#5e6a80', iH = '#a6b6cc';
+        p.rect(3, 3, 10, 13, wM);
+        p.vline(2, 5, 9, wH); p.vline(13, 5, 9, wD);
+        p.vline(4, 3, 13, wH); p.vline(7, 3, 13, wD); p.vline(10, 3, 13, wD);
+        p.hline(4, 2, 8, wH); p.hline(4, 15, 8, wD);
+        // Two riveted iron hoops
+        p.hline(2, 6, 12, iM); p.hline(3, 5, 4, iH); p.hline(2, 7, 12, iD);
+        p.hline(2, 12, 12, iM); p.hline(3, 11, 4, iH); p.hline(2, 13, 12, iD);
+        p.outline(OUTLINE);
+      });
+    } else if (k === 'urn') {
+      // 14x18 Fluted bronze-banded stone relic urn (breakable prop)
+      spr = makeSprite(14, 18, function (ctx, w, h, p) {
+        var sD = '#2c3140', sM = '#515a70', sH = '#8b97b3';
+        var gD = '#705224', gM = '#c79844', gH = '#fce28b';
+        p.rect(4, 14, 6, 2, sD);
+        p.ellipse(7, 10, 4.5, 5, sM);
+        p.vline(4, 7, 6, sH); p.vline(10, 7, 6, sD);
+        p.rect(5, 3, 4, 3, sM); p.hline(4, 2, 6, gM); p.px(5, 2, gH);
+        // Decorative bronze belly band
+        p.hline(3, 9, 8, gM); p.hline(3, 10, 8, gD); p.px(4, 9, gH);
+        p.outline(OUTLINE);
+      });
+    } else if (k === 'floor_brazier') {
+      // 18x26 Tall grounded wrought-iron tripod floor brazier
+      spr = makeSprite(18, 26, function (ctx, w, h, p) {
+        var iD = '#212633', iM = '#4d586e', iH = '#95a5bd';
+        var fO = '#e84e1c', fM = '#ff982e', fC = '#fff3b8';
+        var sw = f === 1 ? 1 : -1;
+        // Tripod iron base legs + central fluted stem
+        p.line(3, 24, 8, 17, iD); p.line(4, 24, 8, 18, iM);
+        p.line(14, 24, 9, 17, iD);
+        p.rect(8, 14, 2, 10, iM); p.vline(8, 14, 10, iH);
+        // Wide iron fire-basin
+        p.hline(3, 11, 12, iH);
+        p.rect(4, 12, 10, 3, iM);
+        p.hline(5, 15, 8, iD);
+        p.px(6, 13, iD); p.px(11, 13, iD);
+        // Glowing ember bed + animated flame tongues
+        p.hline(4, 10, 10, fO);
+        p.ellipse(9, 8, 4.2, 3.4, fO);
+        p.ellipse(9 + sw * 0.4, 8, 2.8, 2.8, fM);
+        p.ellipse(9, 9, 1.6, 1.8, fC);
+        p.px(9 + sw, 3, fO); p.px(9 + sw, 4, fM); p.px(8 + sw, 5, fC);
+        p.px(6 - sw, 2 + f, fM); p.px(12 + sw, 4 - f, fC);
+        p.outline(OUTLINE);
+      });
     } else {
       // spire_deploy (14x26 Deployed copper Voltaic Spire)
       spr = makeSprite(14, 26, function (ctx, w, h, p) {
@@ -2100,8 +2232,16 @@
     virtue_pedestal: 'assets/sprites/virtue_pedestal.png',
     cursed_chest: 'assets/sprites/cursed_chest.png',
     lore_tablet: 'assets/sprites/lore_tablet.png',
-    dungeon_bg: 'assets/dungeon_bg.jpg'
+    dungeon_bg: 'assets/dungeon_bg.jpg',
+    bg_armory: 'assets/bg_armory.jpg',
+    bg_foundry: 'assets/bg_foundry.jpg',
+    bg_belfry: 'assets/bg_belfry.jpg',
+    bg_sanctum: 'assets/bg_sanctum.jpg'
   };
+
+  function isBgKey(key) {
+    return key === 'dungeon_bg' || key === 'bg_armory' || key === 'bg_foundry' || key === 'bg_belfry' || key === 'bg_sanctum';
+  }
 
   function makeSolidSilhouette(src, color) {
     if (!src || typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
@@ -2124,7 +2264,7 @@
   }
 
   function bakeNanoSpritePack(key, img) {
-    if (!key || !img || key === 'dungeon_bg') return null;
+    if (!key || !img || isBgKey(key)) return null;
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return img;
     var w = img.naturalWidth || img.width || 0;
     var h = img.naturalHeight || img.height || 0;
@@ -2238,7 +2378,7 @@
         var img = new Image();
         img.onload = function () {
           _nanoLoaded[k] = true;
-          if (k !== 'dungeon_bg') {
+          if (!isBgKey(k)) {
             bakeNanoSpritePack(k, img);
           }
         };
@@ -2254,7 +2394,7 @@
     if (_nanoClean[key]) return _nanoClean[key];
     var img = _nanoSprites[key];
     if (img && _nanoLoaded[key] && (img.naturalWidth > 0 || img.width > 0)) {
-      if (key !== 'dungeon_bg' && !_nanoClean[key]) {
+      if (!isBgKey(key) && !_nanoClean[key]) {
         var baked = bakeNanoSpritePack(key, img);
         if (baked) return baked;
       }
@@ -2338,6 +2478,21 @@
     return getNanoSprite('dungeon_bg');
   }
 
+  function getBiomeBg(biomeId) {
+    var b = String(biomeId || '').toLowerCase();
+    var key = 'dungeon_bg';
+    if (b === 'great_armory' || b === 'transition_room' || b === 'passage') {
+      key = 'bg_armory';
+    } else if (b === 'flooded_foundry' || b === 'boss_crucible_maw') {
+      key = 'bg_foundry';
+    } else if (b === 'clockwork_belfry' || b === 'boss_tolling_belfry' || b === 'boss_astrolabe_sovereign') {
+      key = 'bg_belfry';
+    } else if (b === 'iron_edict_sanctum' || b === 'astral_bell_heart' || b === 'boss_edict_champion' || b === 'boss_astral_bell_heart') {
+      key = 'bg_sanctum';
+    }
+    return getNanoSprite(key) || getNanoSprite('dungeon_bg');
+  }
+
   function getHeroSwordCanvas(metalPalette) {
     var img = getNanoSprite('hero_sword');
     if (!img) return null;
@@ -2392,6 +2547,7 @@
     getColoredSilhouette: getColoredSilhouette,
     bakeNanoSpritePack: bakeNanoSpritePack,
     getDungeonBg: getDungeonBg,
+    getBiomeBg: getBiomeBg,
     preloadNanoSprites: preloadNanoSprites,
     drawPixelText: drawPixelText,
     measurePixelText: measurePixelText,
