@@ -22,14 +22,15 @@
 
     <!-- Live Gameplay HUD -->
     <div id="hud-layer" class="hidden" aria-live="polite">
-      <!-- Top Row -->
+      <!-- Top Row (Dead Cells Minimal Layout) -->
       <div class="hud-top-bar">
-        <!-- Top-Left: Integrity, Curse Seal, Flasks, Virtues, Currencies -->
-        <div id="hud-top-left" class="hud-panel">
+        <!-- Top-Left: Sharp Health Bar w/ Orange Rally, Virtue Diamonds, Shards & Gold -->
+        <div id="hud-top-left" class="dc-hud-tl">
           <div class="hp-row">
-            <span id="hud-seal-badge" class="seal-badge" title="Active Seal Tier">0S</span>
+            <span id="hud-seal-badge" class="seal-tag" title="Active Seal Tier">0S</span>
             <div class="hp-bar-wrap" aria-label="Integrity">
               <div id="hud-hp-trail" class="hp-bar-trail"></div>
+              <div id="hud-hp-rally" class="hp-bar-rally"></div>
               <div id="hud-hp-fill" class="hp-bar-fill"></div>
               <span id="hud-hp-text" class="hp-bar-text">100 / 100</span>
             </div>
@@ -47,28 +48,28 @@
             <!-- Integrity Flask Charges -->
             <div id="hud-flasks" class="flask-pips" title="Integrity Flask Charges"></div>
 
-            <!-- Virtue Counters -->
-            <div id="hud-virtues" class="virtue-pills">
-              <span class="virtue-pill v-temper" title="Temper (Red)">
+            <!-- Virtue Counters (Red / Purple / Green Diamonds) -->
+            <div id="hud-virtues" class="virtue-row">
+              <span class="virtue-stat v-temper" title="Temper (Brutality)">
                 <i class="v-gem"></i><span id="hud-v-temper">1</span>
               </span>
-              <span class="virtue-pill v-acuity" title="Acuity (Purple)">
+              <span class="virtue-stat v-acuity" title="Acuity (Tactics)">
                 <i class="v-gem"></i><span id="hud-v-acuity">1</span>
               </span>
-              <span class="virtue-pill v-bastion" title="Bastion (Green)">
+              <span class="virtue-stat v-bastion" title="Bastion (Survival)">
                 <i class="v-gem"></i><span id="hud-v-bastion">1</span>
               </span>
             </div>
 
             <!-- Currencies: Ember Shards & Gilded Marks -->
-            <div id="hud-currencies" class="currency-pills">
-              <span class="curr-pill curr-shards" title="Carried Ember Shards (Spend at Grand Forge)">
+            <div id="hud-currencies" class="currency-row">
+              <span class="curr-stat curr-shards" title="Carried Ember Shards">
                 <svg class="icon-xs" viewBox="0 0 16 16" aria-hidden="true">
                   <polygon points="8,1 13,6 10,15 6,15 3,6" fill="currentColor"/>
                 </svg>
                 <span id="hud-shards">0</span>
               </span>
-              <span class="curr-pill curr-gold" title="Gilded Marks">
+              <span class="curr-stat curr-gold" title="Gilded Marks">
                 <svg class="icon-xs" viewBox="0 0 16 16" aria-hidden="true">
                   <polygon points="8,1 14,8 8,15 2,8" fill="none" stroke="currentColor" stroke-width="2"/>
                   <rect x="6" y="6" width="4" height="4" fill="currentColor"/>
@@ -99,21 +100,20 @@
           <div id="hud-toasts" class="toast-stack"></div>
         </div>
 
-        <!-- Top-Right: Minimap + Controls -->
-        <div id="hud-top-right" class="hud-panel hud-right-cluster">
+        <!-- Top-Right: Borderless Minimap + Minimal Pause Icon -->
+        <div id="hud-top-right" class="dc-hud-tr">
           <div class="minimap-wrap">
-            <canvas id="minimap-canvas" width="136" height="44"></canvas>
+            <canvas id="minimap-canvas" width="128" height="40"></canvas>
             <span id="hud-progress" class="progress-text">0 / 0</span>
           </div>
           <div class="hud-quick-btns">
-            <button id="btn-autohit" class="icon-btn" type="button" title="Toggle Auto-Hit Assist" aria-pressed="false">
-              <span class="btn-tag">AUTO</span>
+            <button id="btn-autohit" class="icon-btn icon-btn-subtle" type="button" title="Toggle Auto-Hit Assist" aria-pressed="false">
+              <span class="btn-tag">A</span>
             </button>
-            <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound" aria-pressed="false">
+            <button id="btn-mute" class="icon-btn icon-btn-subtle" type="button" title="Toggle Sound" aria-pressed="false">
               <svg id="icon-sound-on" class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
                 <polygon points="4,9 9,9 14,5 14,19 9,15 4,15" fill="currentColor"/>
                 <path d="M17,8 C19.5,10 19.5,14 17,16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                <path d="M19.5,5.5 C23,9 23,15 19.5,18.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
               </svg>
               <svg id="icon-sound-off" class="icon-svg hidden" viewBox="0 0 24 24" aria-hidden="true">
                 <polygon points="4,9 9,9 14,5 14,19 9,15 4,15" fill="currentColor"/>
@@ -123,137 +123,161 @@
             </button>
             <button id="btn-pause" class="icon-btn" type="button" title="Pause & Settings">
               <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-                <rect x="6" y="5" width="4" height="14" fill="currentColor"/>
-                <rect x="14" y="5" width="4" height="14" fill="currentColor"/>
+                <rect x="6" y="5" width="3.5" height="14" fill="currentColor"/>
+                <rect x="14.5" y="5" width="3.5" height="14" fill="currentColor"/>
               </svg>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Contextual Interact Prompt -->
+      <!-- Contextual Interact Prompt (Desktop) -->
       <div id="hud-interact-banner" class="interact-banner hidden">
         <span class="interact-key">F</span>
         <span id="hud-interact-text">Interact</span>
       </div>
 
-      <!-- Compact Loadout Strip (Desktop / Wide View) -->
+      <!-- Compact Loadout Strip (Desktop Only — Hidden on Touch Devices) -->
       <div id="hud-loadout" class="loadout-strip">
         <div class="slot-card" id="slot-primary">
           <span class="slot-key">J</span>
-          <span class="slot-label">STANCE</span>
           <span class="slot-name" id="slot-primary-name">Vigilant Edge</span>
         </div>
         <div class="slot-card" id="slot-secondary">
           <span class="slot-key">K</span>
-          <span class="slot-label">RELIC</span>
           <span class="slot-name" id="slot-secondary-name">Aegis Shield</span>
           <div class="slot-cd" id="slot-secondary-cd"></div>
         </div>
         <div class="slot-card" id="slot-skill1">
           <span class="slot-key">Q</span>
-          <span class="slot-label">SKILL I</span>
           <span class="slot-name" id="slot-skill1-name">Empty</span>
           <div class="slot-cd" id="slot-skill1-cd"></div>
         </div>
         <div class="slot-card" id="slot-skill2">
           <span class="slot-key">E</span>
-          <span class="slot-label">SKILL II</span>
           <span class="slot-name" id="slot-skill2-name">Empty</span>
           <div class="slot-cd" id="slot-skill2-cd"></div>
         </div>
         <div class="oath-pips" id="hud-oaths" title="Equipped Oath Perks"></div>
       </div>
 
-      <!-- Mobile / iPhone Multi-Touch Controls -->
+      <!-- Dead Cells Mobile Multi-Touch Controls -->
       <div id="touch-controls" class="touch-controls hidden">
-        <!-- Left: Responsive Virtual Stick / D-Pad -->
+        <!-- Left: Translucent Virtual Stick + Flask Vial tucked neatly above-right -->
         <div id="touch-left" class="touch-left">
+          <button id="tbtn-flask" class="dc-btn dc-flask" type="button" data-action="flask" aria-label="Use Integrity Flask">
+            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 3h6M10 3v5l-5 9.5A2 2 0 0 0 6.8 20h10.4a2 2 0 0 0 1.8-2.5L14 8V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M7.5 15h9" stroke="#3be898" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+            <span id="tbtn-flask-count" class="dc-badge-num">1</span>
+          </button>
+
           <div id="vstick-zone" class="vstick-zone" aria-label="Movement Stick">
             <div class="vstick-ring">
-              <span class="vstick-dir dir-u"></span>
-              <span class="vstick-dir dir-d"></span>
-              <span class="vstick-dir dir-l"></span>
-              <span class="vstick-dir dir-r"></span>
               <div id="vstick-nub" class="vstick-nub"></div>
             </div>
           </div>
-          <div class="touch-hint-plunge">DOWN + JUMP = PLUNGE &bull; SWIPE = DASH</div>
         </div>
 
-        <!-- Right: Ergonomically Arched Combat Buttons -->
+        <!-- Right: Uncramped Dead Cells Mobile Button Arc (Zero Amber, Crisp SVG Icons) -->
         <div id="touch-right" class="touch-right">
-          <button id="tbtn-interact" class="tbtn tbtn-interact hidden" type="button" data-action="interact">
-            <span class="tbtn-title">OATH</span>
-            <span id="tbtn-interact-sub" class="tbtn-sub">ACT</span>
+          <button id="tbtn-interact" class="dc-btn dc-interact hidden" type="button" data-action="interact" aria-label="Interact">
+            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polygon points="12,3 21,12 12,21 3,12" fill="none" stroke="currentColor" stroke-width="2"/>
+              <polygon points="12,8 16,12 12,16 8,12" fill="currentColor"/>
+            </svg>
+            <span id="tbtn-interact-sub" class="sr-only">ACT</span>
           </button>
 
-          <button id="tbtn-flask" class="tbtn tbtn-flask" type="button" data-action="flask">
-            <span class="tbtn-title">FLASK</span>
-            <span id="tbtn-flask-count" class="tbtn-sub">1</span>
+          <!-- Skill 1 & Skill 2: Compact Dead Cells Rounded-Square Frames -->
+          <button id="tbtn-skill1" class="dc-btn dc-square dc-skill1" type="button" data-action="skill1" aria-label="Skill 1">
+            <span class="dc-cd-fill" id="tbtn-skill1-fill"></span>
+            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
+            </svg>
+            <span id="tbtn-skill1-cd" class="dc-cd-text"></span>
           </button>
 
-          <button id="tbtn-skill1" class="tbtn tbtn-skill1" type="button" data-action="skill1">
-            <span class="tbtn-title">SK1</span>
-            <span id="tbtn-skill1-cd" class="tbtn-sub"></span>
+          <button id="tbtn-skill2" class="dc-btn dc-square dc-skill2" type="button" data-action="skill2" aria-label="Skill 2">
+            <span class="dc-cd-fill" id="tbtn-skill2-fill"></span>
+            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="13,2 5,13 12,13 11,22 19,11 12,11 13,2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <span id="tbtn-skill2-cd" class="dc-cd-text"></span>
           </button>
 
-          <button id="tbtn-skill2" class="tbtn tbtn-skill2" type="button" data-action="skill2">
-            <span class="tbtn-title">SK2</span>
-            <span id="tbtn-skill2-cd" class="tbtn-sub"></span>
+          <!-- Secondary Relic: Crisp Shield/Relic Circle -->
+          <button id="tbtn-secondary" class="dc-btn dc-circle dc-secondary" type="button" data-action="secondary" aria-label="Secondary Relic">
+            <span class="dc-cd-fill" id="tbtn-secondary-fill"></span>
+            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l8 3.5v6c0 4.5-3.3 7.5-8 9-4.7-1.5-8-4.5-8-9v-6L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              <line x1="12" y1="6.5" x2="12" y2="18" stroke="currentColor" stroke-width="1.5" opacity="0.65"/>
+            </svg>
+            <span id="tbtn-secondary-cd" class="dc-cd-text"></span>
           </button>
 
-          <button id="tbtn-secondary" class="tbtn tbtn-secondary" type="button" data-action="secondary">
-            <span class="tbtn-title">RELIC</span>
-            <span id="tbtn-secondary-cd" class="tbtn-sub"></span>
+          <!-- Phase-Dash: Crisp Forward Chevron w/ Live Cooldown Sweep -->
+          <button id="tbtn-dash" class="dc-btn dc-circle dc-dash" type="button" data-action="dash" aria-label="Phase-Dash">
+            <span class="dc-cd-fill" id="tbtn-dash-fill"></span>
+            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="5,7 10,12 5,17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+              <polyline points="12,7 17,12 12,17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="19" y1="12" x2="11" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span id="tbtn-dash-cd" class="dc-cd-text"></span>
           </button>
 
-          <button id="tbtn-dash" class="tbtn tbtn-dash" type="button" data-action="dash">
-            <span class="tbtn-title">DASH</span>
+          <!-- Primary Sword: Crisp Diagonal Blade Icon -->
+          <button id="tbtn-primary" class="dc-btn dc-circle dc-primary" type="button" data-action="primary" aria-label="Sword Strike">
+            <svg class="dc-icon dc-icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.5 4.5L9.5 14.5M19.5 4.5l-4.2.8-8.3 8.3M19.5 4.5l-.8 4.2-8.3 8.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M6.5 12.5l5 5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+              <path d="M7.5 16.5l-3 3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
           </button>
 
-          <button id="tbtn-jump" class="tbtn tbtn-jump" type="button" data-action="jump">
-            <span class="tbtn-title">JUMP</span>
-          </button>
-
-          <button id="tbtn-primary" class="tbtn tbtn-primary" type="button" data-action="primary">
-            <span class="tbtn-title">STRIKE</span>
+          <!-- Jump: Crisp Up Chevron -->
+          <button id="tbtn-jump" class="dc-btn dc-circle dc-jump" type="button" data-action="jump" aria-label="Jump">
+            <svg class="dc-icon dc-icon-lg" viewBox="0 0 24 24" aria-hidden="true">
+              <polyline points="6,15 12,8 18,15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Title Screen Overlay -->
+    <!-- Full-Bleed Dead Cells-Style Title Screen -->
     <div id="title-screen" class="title-screen">
-      <div class="title-card">
+      <div class="title-bg" aria-hidden="true"></div>
+      <div class="title-vignette" aria-hidden="true"></div>
+
+      <div class="title-layout">
         <div class="title-logo-wrap">
           <img src="assets/logo.jpg" alt="REVERENCE" class="title-logo-img" width="960" height="540">
         </div>
         <h1 class="sr-only">REVERENCE</h1>
-        <p class="title-tagline">Awakened in Iron. Bound by Oath.</p>
 
-        <div class="title-meta-row">
-          <span id="title-seal-badge" class="seal-pill">Seal Tier 0S</span>
-          <span id="title-shards-badge" class="meta-pill">0 Ember Shards</span>
-          <span id="title-lore-badge" class="meta-pill">0 / 12 Tablets</span>
-        </div>
+        <nav class="title-menu" aria-label="Main Menu">
+          <button id="btn-continue-run" class="dc-menu-item hidden" type="button">
+            <span class="dc-menu-label">CONTINUE</span>
+            <span id="btn-continue-sub" class="dc-menu-sub"></span>
+          </button>
+          <button id="btn-enter-hub" class="dc-menu-item dc-menu-primary" type="button">
+            <span class="dc-menu-label">PLAY</span>
+          </button>
+          <button id="btn-title-settings" class="dc-menu-item" type="button">
+            <span class="dc-menu-label">OPTIONS</span>
+          </button>
+        </nav>
 
-        <div class="title-actions">
-          <button id="btn-continue-run" class="btn-forge btn-primary hidden" type="button">
-            Continue Run
-            <span id="btn-continue-sub" class="btn-sub-note"></span>
-          </button>
-          <button id="btn-enter-hub" class="btn-forge btn-gold" type="button">
-            Enter Monument Grounds
-          </button>
-          <button id="btn-title-settings" class="btn-forge btn-ghost" type="button">
-            Settings &amp; Assist Options
-          </button>
-        </div>
-
-        <div class="title-controls-note">
-          <div><strong>Keyboard:</strong> WASD / Arrows &bull; Space Jump &bull; J/Z Strike &bull; K/X Relic &bull; Q/E Skills &bull; Shift Dash &bull; F Interact &bull; H Flask</div>
-          <div><strong>iPhone &amp; Gamepad:</strong> Full Multi-Touch HUD + Swipe-to-Dash + Auto-Hit Assist + MFi / Backbone / PS5 / Xbox Controller</div>
+        <div class="title-stats-line">
+          <span id="title-seal-badge">0S</span>
+          <span class="dot">&bull;</span>
+          <span id="title-shards-badge">0 SHARDS</span>
+          <span class="dot">&bull;</span>
+          <span id="title-lore-badge">0/12 TABLETS</span>
         </div>
       </div>
     </div>

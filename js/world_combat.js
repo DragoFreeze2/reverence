@@ -421,6 +421,12 @@
     }
   };
 
+  GameEngine.prototype.setViewportSize = function (vw, vh) {
+    if (!vw || !vh) return;
+    this.camera.w = Math.max(420, vw);
+    this.camera.h = Math.max(260, vh);
+  };
+
   GameEngine.prototype._getSealConfig = function (tier) {
     var data = getData();
     var list = asList(data.SEAL_TIERS);
@@ -540,16 +546,25 @@
       onOneWay: false,
       inWater: false,
       wallDir: 0, // -1 left wall, 1 right wall
+      wallSlide: false,
       coyoteTimer: 0,
       jumpsLeft: 2,
       spinTimer: 0,
+      spinAngle: 0,
       dropThroughTimer: 0,
       wallJumpLock: 0,
       afterWallTimer: 0,
+      isPlunging: false,
+      plungeWindup: 0,
+
+      // Dead Cells Rally (recoverable recent damage)
+      rallyHp: 0,
+      rallyTimer: 0,
 
       // Dash & i-frames
       dashTimer: 0,
       dashCooldown: 0,
+      dashCooldownMax: 0.42,
       invulnTimer: 0,
       perfectPhaseWindow: 0,
       perfectPhaseRing: 0,
@@ -571,6 +586,7 @@
       consecutiveTimer: 0,
       hitTargetsThisSwing: {},
       bladeAngle: 0,
+      angle: 0,
 
       // Parry & Buffs
       parryTimer: 0,
@@ -1733,6 +1749,13 @@
     if (p.healFlash > 0) p.healFlash -= dt;
     if (p.staggerTimer > 0) p.staggerTimer -= dt;
     if (p.secondaryCooldown > 0) p.secondaryCooldown -= dt;
+    // Dead Cells Rally health decay
+    if (p.rallyTimer > 0) {
+      p.rallyTimer -= dt;
+    } else if (p.rallyHp > p.hp) {
+      p.rallyHp = Math.max(p.hp, p.rallyHp - p.maxHp * 0.45 * dt);
+    }
+    p.rallyHp = Math.max(p.hp, Math.min(p.maxHp, p.rallyHp || p.hp));
     for (var s = 0; s < 2; s++) {
       if (p.skillCooldowns[s] > 0) p.skillCooldowns[s] = Math.max(0, p.skillCooldowns[s] - dt);
     }
@@ -1774,7 +1797,8 @@
       p.attackPhase = null;
       if (Math.abs(moveX) > 0.15) p.facing = moveX > 0 ? 1 : -1;
       p.dashTimer = 0.17;
-      p.dashCooldown = 0.42;
+      p.dashCooldownMax = 0.42;
+      p.dashCooldown = p.dashCooldownMax;
       p.invulnTimer = 0.22;
       p.perfectPhaseWindow = 0.11;
       p.vx = p.facing * 760;
@@ -1809,15 +1833,31 @@
       return;
     }
 
-    // Active Plunge-Strike update
+    // Active Plunge-Strike update (Dead Cells Ground Smash)
     if (p.state === 'PLUNGE_SLAM') {
+      p.isPlunging = true;
+      p.bladeAngle = Math.PI;
+      p.angle = Math.PI;
+      p.spinTimer = 0;
+      p.spinAngle = 0;
+      if (p.plungeWindup > 0) {
+        p.plungeWindup -= dt;
+        p.vx = 0;
+        p.vy = 0;
+        return;
+      }
       p.vx *= 0.85;
-      p.vy = 860;
+      p.vy = 980;
+      if (Math.random() < 0.85) {
+        this._spawnSparks(p.x + p.w * 0.5 + (Math.random() * 10 - 5), p.y + 4, 1, '#d8f3ff', 0, -240);
+      }
       this._moveAndCollidePlayer(dt, true);
       if (p.onGround) {
         this._onPlungeLand();
       }
       return;
+    } else {
+      p.isPlunging = false;
     }
 
     // Jump / Drop-Through / Plunge / Wall-Jump
@@ -1830,12 +1870,19 @@
         p.vy = 120;
         p.onGround = false;
       } else if (downHeld && !p.onGround) {
-        // Plunge-Strike!
+        // Plunge-Strike (Ground Smash with crisp apex freeze & tip straight down!)
         p.jumpBuffer = 0;
         p.attackSlot = null;
         p.state = 'PLUNGE_SLAM';
-        p.vy = 860;
+        p.isPlunging = true;
+        p.plungeWindup = 0.065;
+        p.bladeAngle = Math.PI;
+        p.angle = Math.PI;
+        p.spinTimer = 0;
+        p.spinAngle = 0;
+        p.vy = 0;
         p.vx = 0;
+        this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.65, 10, '#d8f3ff', 0, -70);
         this._sfx('plunge');
         return;
       } else if (p.wallDir !== 0 && !p.onGround) {
@@ -1925,7 +1972,9 @@
       }
     }
 
-    // State classification
+    // State classification & renderer pose sync
+    p.wallSlide = (p.wallDir !== 0 && !p.onGround);
+    p.isPlunging = (p.state === 'PLUNGE_SLAM');
     if (!p.attackSlot && p.wallDir === 0) {
       if (p.staggerTimer > 0) p.state = 'STAGGERED';
       else if (!p.onGround) p.state = p.vy < 0 ? 'AIR_ASCEND' : 'AIR_FALL';
@@ -1934,13 +1983,19 @@
     }
 
     // Blade lean angle for crisp kinetic feel
+    if (p.spinTimer > 0) {
+      p.spinAngle = (1 - p.spinTimer / 0.28) * Math.PI * 2 * p.facing;
+    } else {
+      p.spinAngle = 0;
+    }
     if (!p.attackSlot) {
       if (p.spinTimer > 0) {
-        p.bladeAngle = (1 - p.spinTimer / 0.28) * Math.PI * 2 * p.facing;
+        p.bladeAngle = p.spinAngle;
       } else {
         p.bladeAngle = lerp(p.bladeAngle, (p.vx / 325) * 0.28, Math.min(1, dt * 14));
       }
     }
+    p.angle = p.bladeAngle;
 
     // Water & Spike checks
     p.inWater = this._isTileTypeAt(p.x + p.w * 0.5, p.y + p.h - 4, T_WATER);
@@ -2038,20 +2093,37 @@
   GameEngine.prototype._onPlungeLand = function () {
     var p = this.player;
     p.state = 'IDLE_HOVER';
-    var radius = this._hasPerk('seismic_plunge') ? 210 : 120;
-    var baseDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * 1.45);
+    p.isPlunging = false;
+    p.plungeWindup = 0;
+    p.bladeAngle = 0;
+    p.angle = 0;
+    var radius = this._hasPerk('seismic_plunge') ? 210 : 132;
+    var baseDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * 1.65);
     this._sfx('plunge');
-    this.screenShake = Math.max(this.screenShake, 9);
-    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 18, '#ffd480', 0, -140);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+    this.screenShake = Math.max(this.screenShake, 12);
+    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 22, '#e8f4ff', 0, -170);
+    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 14, '#8b97ad', 0, -95);
+    // Twin expanding ground shockwave arcs
     this.slashArcs.push({
       x: p.x + p.w * 0.5,
-      y: p.y + p.h - 6,
+      y: p.y + p.h - 4,
       radius: radius,
       startAngle: Math.PI,
       endAngle: Math.PI * 2,
-      color: '#ffcf70',
-      life: 0.22,
-      maxLife: 0.22
+      color: '#e8f4ff',
+      life: 0.24,
+      maxLife: 0.24
+    });
+    this.slashArcs.push({
+      x: p.x + p.w * 0.5,
+      y: p.y + p.h - 4,
+      radius: radius * 0.68,
+      startAngle: Math.PI,
+      endAngle: Math.PI * 2,
+      color: '#ff9c38',
+      life: 0.18,
+      maxLife: 0.18
     });
 
     var cx = p.x + p.w * 0.5;
@@ -2068,8 +2140,8 @@
           gear: p.primary,
           isHeavy: true,
           status: { type: 'fracture', stacks: 2 },
-          stagger: 1.1,
-          knockX: Math.sign(tx - cx || p.facing) * 200
+          stagger: 1.15,
+          knockX: Math.sign(tx - cx || p.facing) * 210
         });
       }
     }
@@ -2627,6 +2699,16 @@
     target.hurtFlash = 0.14;
     this.runStats.damageDealt += finalDmg;
 
+    // Dead Cells Rally recovery: aggressive counter-strikes regain recent lost HP
+    var pl = this.player;
+    if (pl && pl.rallyHp > pl.hp) {
+      var rallyGain = Math.min(pl.rallyHp - pl.hp, Math.max(2, Math.round(finalDmg * 0.16)));
+      if (rallyGain > 0) {
+        pl.hp = Math.min(pl.maxHp, pl.hp + rallyGain);
+        this._spawnSparks(pl.x + pl.w * 0.5, pl.y + pl.h * 0.5, 4, '#ff9933', 0, -55);
+      }
+    }
+
     if (hit.stagger && !target.isBossUnstaggerable) {
       target.staggerTimer = Math.max(target.staggerTimer, hit.stagger);
       if (target.state !== 'stagger' && !target.patterns) target.state = 'stagger';
@@ -2952,6 +3034,12 @@
     // Curse: any hit while cursed is fatal!
     if (p.curseKills > 0) {
       dmg = p.hp;
+    }
+
+    // Dead Cells Rally pool: hold recent HP so counter-attacks can recover it
+    if (p.curseKills <= 0) {
+      p.rallyHp = Math.max(p.rallyHp || 0, p.hp);
+      p.rallyTimer = 3.2;
     }
 
     p.hp -= dmg;

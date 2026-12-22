@@ -217,6 +217,7 @@
 
         hudSealBadge: $('hud-seal-badge'),
         hudHpFill: $('hud-hp-fill'),
+        hudHpRally: $('hud-hp-rally'),
         hudHpTrail: $('hud-hp-trail'),
         hudHpText: $('hud-hp-text'),
         hudCurse: $('hud-curse'),
@@ -246,11 +247,15 @@
         hudInteractBanner: $('hud-interact-banner'),
         hudInteractText: $('hud-interact-text'),
 
+        slotPrimary: $('slot-primary'),
         slotPrimaryName: $('slot-primary-name'),
+        slotSecondary: $('slot-secondary'),
         slotSecondaryName: $('slot-secondary-name'),
         slotSecondaryCd: $('slot-secondary-cd'),
+        slotSkill1: $('slot-skill1'),
         slotSkill1Name: $('slot-skill1-name'),
         slotSkill1Cd: $('slot-skill1-cd'),
+        slotSkill2: $('slot-skill2'),
         slotSkill2Name: $('slot-skill2-name'),
         slotSkill2Cd: $('slot-skill2-cd'),
         hudOaths: $('hud-oaths'),
@@ -261,9 +266,19 @@
         tbtnInteract: $('tbtn-interact'),
         tbtnInteractSub: $('tbtn-interact-sub'),
         tbtnFlaskCount: $('tbtn-flask-count'),
+        tbtnPrimary: $('tbtn-primary'),
+        tbtnSecondary: $('tbtn-secondary'),
         tbtnSecondaryCd: $('tbtn-secondary-cd'),
+        tbtnSecondaryFill: $('tbtn-secondary-fill'),
+        tbtnDash: $('tbtn-dash'),
+        tbtnDashCd: $('tbtn-dash-cd'),
+        tbtnDashFill: $('tbtn-dash-fill'),
+        tbtnSkill1: $('tbtn-skill1'),
         tbtnSkill1Cd: $('tbtn-skill1-cd'),
+        tbtnSkill1Fill: $('tbtn-skill1-fill'),
+        tbtnSkill2: $('tbtn-skill2'),
         tbtnSkill2Cd: $('tbtn-skill2-cd'),
+        tbtnSkill2Fill: $('tbtn-skill2-fill'),
 
         modalBackdrop: $('modal-backdrop'),
         modalBox: $('modal-box'),
@@ -284,7 +299,33 @@
     // ------------------------------------------------------------------------
     // Event Bindings (Keyboard, Multi-Touch, Swipe-to-Dash, Gamepad, Auto-Save)
     // ------------------------------------------------------------------------
+    _syncViewport() {
+      const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 540;
+      document.documentElement.style.setProperty('--app-h', `${Math.round(vh)}px`);
+      if (this.renderer && typeof this.renderer.resize === 'function') {
+        this.renderer.resize();
+        const targetWorldH = 410;
+        const viewScale = Math.max(0.62, Math.min(1.45, (this.renderer.h || vh) / targetWorldH));
+        this.renderer.viewScale = viewScale;
+        this.renderer.worldViewW = (this.renderer.w || window.innerWidth || 960) / viewScale;
+        this.renderer.worldViewH = (this.renderer.h || vh) / viewScale;
+        if (this.engine && typeof this.engine.setViewportSize === 'function') {
+          this.engine.setViewportSize(this.renderer.worldViewW, this.renderer.worldViewH);
+        }
+      }
+    }
+
     _bindEvents() {
+      this._syncViewport();
+      window.addEventListener('resize', () => this._syncViewport());
+      window.addEventListener('orientationchange', () => {
+        setTimeout(() => this._syncViewport(), 80);
+        setTimeout(() => this._syncViewport(), 260);
+      });
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => this._syncViewport());
+      }
+
       // Title buttons
       this.dom.btnContinueRun.addEventListener('click', () => {
         this._unlockAudio();
@@ -389,8 +430,8 @@
       // Virtual Stick Touch
       this._bindVirtualStick();
 
-      // Action Buttons Multi-Touch
-      const tbtns = document.querySelectorAll('#touch-right .tbtn');
+      // Action Buttons Multi-Touch (covers Flask on left + all right-hand controls)
+      const tbtns = document.querySelectorAll('#touch-controls .dc-btn[data-action]');
       tbtns.forEach((btn) => {
         const action = btn.dataset.action;
         if (!action || !this.touchActions[action]) return;
@@ -583,7 +624,7 @@
       for (const k of Object.keys(this.touchActions)) {
         this.touchActions[k].clear();
       }
-      document.querySelectorAll('#touch-right .tbtn.pressed').forEach(b => b.classList.remove('pressed'));
+      document.querySelectorAll('#touch-controls .dc-btn.pressed').forEach(b => b.classList.remove('pressed'));
     }
 
     // ------------------------------------------------------------------------
@@ -840,6 +881,9 @@
       this.lastTime = now;
 
       if (this.engine) {
+        if (this.renderer && this.renderer.worldViewW && typeof this.engine.setViewportSize === 'function') {
+          this.engine.setViewportSize(this.renderer.worldViewW, this.renderer.worldViewH);
+        }
         if (this.mode === 'playing' && !this.activeModal) {
           const input = this._pollInput();
           this.engine.step(dt, input);
@@ -885,8 +929,13 @@
       const hp = Math.max(0, Math.ceil(p.hp || 0));
       const maxHp = Math.max(1, Math.ceil(p.maxHp || 100));
       const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+      const rallyVal = p.rallyHp != null ? p.rallyHp : hp;
+      const rallyPct = Math.max(pct, Math.min(100, (rallyVal / maxHp) * 100));
 
       this.dom.hudHpFill.style.width = `${pct}%`;
+      if (this.dom.hudHpRally) {
+        this.dom.hudHpRally.style.width = `${rallyPct}%`;
+      }
       if (pct < this.hpTrailPct) {
         this.hpTrailPct += (pct - this.hpTrailPct) * 0.25;
       } else {
@@ -960,13 +1009,30 @@
       this.dom.slotSkill1Name.textContent = (skill1 && skill1.name) || 'Empty';
       this.dom.slotSkill2Name.textContent = (skill2 && skill2.name) || 'Empty';
 
+      // Apply Dead Cells Virtue tint borders (Red Temper / Purple Acuity / Green Bastion)
+      this._applyVirtueTint(this.dom.slotPrimary, primary);
+      this._applyVirtueTint(this.dom.slotSecondary, secondary);
+      this._applyVirtueTint(this.dom.slotSkill1, skill1);
+      this._applyVirtueTint(this.dom.slotSkill2, skill2);
+      this._applyVirtueTint(this.dom.tbtnPrimary, primary);
+      this._applyVirtueTint(this.dom.tbtnSecondary, secondary);
+      this._applyVirtueTint(this.dom.tbtnSkill1, skill1);
+      this._applyVirtueTint(this.dom.tbtnSkill2, skill2);
+
       const cds = p.cooldowns || {};
+      const dashCd = p.dashCooldown || 0;
+      const dashMax = p.dashCooldownMax || 0.42;
       const secCd = p.secondaryCooldown != null ? p.secondaryCooldown : (cds.secondary || 0);
+      const secMax = (secondary && secondary.cooldown) || 1.2;
       const sk1Cd = (Array.isArray(p.skillCooldowns) && p.skillCooldowns[0] != null) ? p.skillCooldowns[0] : (cds.skill1 || 0);
+      const sk1Max = (skill1 && skill1.cooldown) || 6;
       const sk2Cd = (Array.isArray(p.skillCooldowns) && p.skillCooldowns[1] != null) ? p.skillCooldowns[1] : (cds.skill2 || 0);
-      this._setCooldownUI(this.dom.slotSecondaryCd, this.dom.tbtnSecondaryCd, secCd);
-      this._setCooldownUI(this.dom.slotSkill1Cd, this.dom.tbtnSkill1Cd, sk1Cd);
-      this._setCooldownUI(this.dom.slotSkill2Cd, this.dom.tbtnSkill2Cd, sk2Cd);
+      const sk2Max = (skill2 && skill2.cooldown) || 6;
+
+      this._setCooldownUI(null, this.dom.tbtnDash, this.dom.tbtnDashCd, this.dom.tbtnDashFill, dashCd, dashMax, true);
+      this._setCooldownUI(this.dom.slotSecondaryCd, this.dom.tbtnSecondary, this.dom.tbtnSecondaryCd, this.dom.tbtnSecondaryFill, secCd, secMax, false);
+      this._setCooldownUI(this.dom.slotSkill1Cd, this.dom.tbtnSkill1, this.dom.tbtnSkill1Cd, this.dom.tbtnSkill1Fill, sk1Cd, sk1Max, false);
+      this._setCooldownUI(this.dom.slotSkill2Cd, this.dom.tbtnSkill2, this.dom.tbtnSkill2Cd, this.dom.tbtnSkill2Fill, sk2Cd, sk2Max, false);
 
       // Oath Perks pips
       const oaths = p.oathPerks || [];
@@ -993,17 +1059,31 @@
       this._renderMinimap(state);
     }
 
-    _setCooldownUI(slotEl, touchEl, sec) {
-      if (sec > 0.05) {
-        const txt = sec >= 10 ? `${Math.ceil(sec)}s` : `${sec.toFixed(1)}s`;
+    _applyVirtueTint(el, item) {
+      if (!el) return;
+      el.classList.remove('v-temper', 'v-acuity', 'v-bastion');
+      const v = item && Array.isArray(item.virtues) && item.virtues[0];
+      if (v === 'temper' || v === 'acuity' || v === 'bastion') {
+        el.classList.add(`v-${v}`);
+      }
+    }
+
+    _setCooldownUI(slotEl, touchBtnEl, touchCdTextEl, touchFillEl, sec, maxSec, hideShortText) {
+      if (sec > 0.04) {
+        const pct = Math.max(0, Math.min(100, (sec / Math.max(0.05, maxSec || 1)) * 100));
+        const txt = sec >= 10 ? `${Math.ceil(sec)}` : `${sec.toFixed(1)}`;
         if (slotEl) {
-          slotEl.textContent = txt;
+          slotEl.textContent = `${txt}s`;
           slotEl.classList.add('cooling');
         }
-        if (touchEl) touchEl.textContent = txt;
+        if (touchBtnEl) touchBtnEl.classList.add('cooling');
+        if (touchFillEl) touchFillEl.style.setProperty('--cd-pct', pct.toFixed(1));
+        if (touchCdTextEl) touchCdTextEl.textContent = (hideShortText && sec < 0.5) ? '' : txt;
       } else {
         if (slotEl) slotEl.classList.remove('cooling');
-        if (touchEl) touchEl.textContent = '';
+        if (touchBtnEl) touchBtnEl.classList.remove('cooling');
+        if (touchFillEl) touchFillEl.style.setProperty('--cd-pct', '0');
+        if (touchCdTextEl) touchCdTextEl.textContent = '';
       }
     }
 

@@ -702,7 +702,13 @@
     };
 
     var cam = state.camera || { x: 0, y: 0, zoom: 1 };
-    var zoom = cam.zoom || 1;
+    var targetWorldH = 410;
+    var viewScale = clamp(this.h / targetWorldH, 0.62, 1.45);
+    var totalScale = viewScale * (cam.zoom || 1);
+    this.viewScale = viewScale;
+    this.worldViewW = this.w / totalScale;
+    this.worldViewH = this.h / totalScale;
+
     var shake = state.screenShake || 0;
     var shakeX = shake > 0.1 ? (Math.random() * 2 - 1) * shake : 0;
     var shakeY = shake > 0.1 ? (Math.random() * 2 - 1) * shake : 0;
@@ -713,13 +719,9 @@
     // 1. Parallax Biome Background
     this._drawParallaxBackground(ctx, biome, pal, camX, camY, stepDt);
 
-    // World Space Transform
+    // World Space Transform (adaptive Dead Cells camera scaling)
     ctx.save();
-    if (zoom !== 1) {
-      ctx.translate(this.w * 0.5, this.h * 0.5);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-this.w * 0.5, -this.h * 0.5);
-    }
+    ctx.scale(totalScale, totalScale);
     ctx.translate(-Math.round(camX), -Math.round(camY));
 
     var lightSources = [];
@@ -968,10 +970,12 @@
     var rows = world.rows || (tiles ? tiles.length : 0);
     var is2D = tiles && Array.isArray(tiles[0]);
 
-    var startX = Math.max(0, Math.floor(camX / ts) - 1);
-    var endX = Math.min(cols - 1, Math.ceil((camX + this.w) / ts) + 1);
-    var startY = Math.max(0, Math.floor(camY / ts) - 1);
-    var endY = Math.min(rows - 1, Math.ceil((camY + this.h) / ts) + 1);
+    var viewW = this.worldViewW || this.w;
+    var viewH = this.worldViewH || this.h;
+    var startX = Math.max(0, Math.floor(camX / ts) - 2);
+    var endX = Math.min(cols - 1, Math.ceil((camX + viewW) / ts) + 2);
+    var startY = Math.max(0, Math.floor(camY / ts) - 2);
+    var endY = Math.min(rows - 1, Math.ceil((camY + viewH) / ts) + 2);
 
     var getTile = function (tx, ty) {
       if (tx < 0 || ty < 0 || tx >= cols || ty >= rows) return 1;
@@ -993,33 +997,70 @@
           var py = ty * ts;
 
           if (id === 1) {
-            // Textured Gothic Stone Brick
+            // Textured Gothic Stone Brick (Dead Cells-style depth & contrast)
+            var hsh = tileHash(tx, ty);
             ctx.fillStyle = stone;
             ctx.fillRect(px, py, ts, ts);
 
-            var hsh = tileHash(tx, ty);
-            // Brick mortar courses
-            ctx.fillStyle = 'rgba(0,0,0,0.28)';
-            ctx.fillRect(px, py + ts * 0.5, ts, 1);
-            var midX = Math.floor((ty % 2 === 0 ? 0.5 : 0.25) * ts);
-            ctx.fillRect(px + midX, py, 1, ts * 0.5);
-            ctx.fillRect(px + ((midX + Math.floor(ts * 0.5)) % ts), py + ts * 0.5, 1, ts * 0.5);
+            // Subtle per-tile shade variation so masonry never looks flat
+            if (hsh < 0.35) {
+              ctx.fillStyle = 'rgba(0,0,0,0.16)';
+              ctx.fillRect(px, py, ts, ts);
+            } else if (hsh > 0.7) {
+              ctx.fillStyle = 'rgba(255,255,255,0.04)';
+              ctx.fillRect(px, py, ts, ts);
+            }
 
-            // Exposed top edge bevel highlight
-            if (getTile(tx, ty - 1) !== 1) {
+            // Inner recessed shading when surrounded by solid rock
+            var airUp = getTile(tx, ty - 1) !== 1;
+            var airDown = getTile(tx, ty + 1) !== 1;
+            var airL = getTile(tx - 1, ty) !== 1;
+            var airR = getTile(tx + 1, ty) !== 1;
+            if (!airUp && !airDown && !airL && !airR) {
+              ctx.fillStyle = 'rgba(4,6,14,0.34)';
+              ctx.fillRect(px, py, ts, ts);
+            }
+
+            // Brick mortar courses & subtle block bevels
+            ctx.fillStyle = 'rgba(0,0,0,0.38)';
+            ctx.fillRect(px, py + ts * 0.5, ts, 1.5);
+            var midX = Math.floor((ty % 2 === 0 ? 0.5 : 0.25) * ts);
+            ctx.fillRect(px + midX, py, 1.5, ts * 0.5);
+            ctx.fillRect(px + ((midX + Math.floor(ts * 0.5)) % ts), py + ts * 0.5, 1.5, ts * 0.5);
+            ctx.fillStyle = 'rgba(255,255,255,0.05)';
+            ctx.fillRect(px + midX + 2, py + 1, 6, 1);
+
+            // Exposed top edge bevel highlight + subtle teal-moss tufts
+            if (airUp) {
               ctx.fillStyle = stoneHi;
-              ctx.fillRect(px, py, ts, 4);
-              ctx.fillStyle = 'rgba(255,255,255,0.12)';
-              ctx.fillRect(px, py, ts, 1);
+              ctx.fillRect(px, py, ts, 5);
+              ctx.fillStyle = 'rgba(220,235,255,0.18)';
+              ctx.fillRect(px, py, ts, 1.5);
+              ctx.fillStyle = 'rgba(0,0,0,0.35)';
+              ctx.fillRect(px, py + 5, ts, 2);
+              if (hsh > 0.62) {
+                ctx.fillStyle = '#2d5a4f';
+                ctx.fillRect(px + 4, py, 7, 3);
+                ctx.fillRect(px + 18, py, 5, 2);
+              }
+            }
+            // Exposed side edge bevels
+            if (airL) {
+              ctx.fillStyle = 'rgba(200,220,255,0.12)';
+              ctx.fillRect(px, py, 2, ts);
+            }
+            if (airR) {
+              ctx.fillStyle = 'rgba(0,0,0,0.38)';
+              ctx.fillRect(px + ts - 2, py, 2, ts);
             }
             // Exposed bottom shadow
-            if (getTile(tx, ty + 1) !== 1) {
-              ctx.fillStyle = 'rgba(0,0,0,0.42)';
-              ctx.fillRect(px, py + ts - 3, ts, 3);
+            if (airDown) {
+              ctx.fillStyle = 'rgba(0,0,0,0.52)';
+              ctx.fillRect(px, py + ts - 4, ts, 4);
             }
             // Subtle cracks on select stones
             if (hsh > 0.78) {
-              ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+              ctx.strokeStyle = 'rgba(0,0,0,0.48)';
               ctx.lineWidth = 1;
               ctx.beginPath();
               ctx.moveTo(px + 6, py + 6);
@@ -2278,15 +2319,45 @@
     var vy = p.vy || 0;
     var dashing = !!p.isDashing || p.dashTimer > 0;
     var wallSlide = !!p.wallSlide || !!p.onWall;
-    var plunging = !!p.isPlunging || !!p.plunging;
-    var bob = dashing ? 0 : Math.sin(t * 5.2) * 2.5;
+    var plunging = !!p.isPlunging || !!p.plunging || p.state === 'PLUNGE_SLAM';
+    var bob = (dashing || plunging) ? 0 : Math.sin(t * 5.2) * 2.5;
 
-    var angle = p.angle !== undefined ? p.angle : clamp(vx * 0.0018, -0.45, 0.45);
-    if (dashing) angle = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    else if (plunging) angle = Math.PI;
+    var baseAng = p.bladeAngle !== undefined ? p.bladeAngle : (p.angle !== undefined ? p.angle : clamp(vx * 0.0018, -0.45, 0.45));
+    var angle = baseAng;
+    if (plunging) angle = Math.PI;
+    else if (dashing) angle = dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
     else if (wallSlide) angle = dir > 0 ? Math.PI * 0.42 : -Math.PI * 0.42;
     else if (p.attackAngle !== undefined && p.attackTimer > 0) angle = p.attackAngle;
     else if (p.spinAngle) angle = p.spinAngle;
+
+    // Dead Cells Ground-Smash vertical lance streak
+    if (plunging && !(p.plungeWindup > 0)) {
+      ctx.save();
+      var gradP = ctx.createLinearGradient(cx, cy - 78, cx, cy + 28);
+      gradP.addColorStop(0, 'rgba(200, 240, 255, 0)');
+      gradP.addColorStop(0.55, 'rgba(130, 220, 255, 0.48)');
+      gradP.addColorStop(1, 'rgba(255, 255, 255, 0.92)');
+      ctx.fillStyle = gradP;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - 72);
+      ctx.lineTo(cx + 10, cy - 72);
+      ctx.lineTo(cx + 3, cy + 32);
+      ctx.lineTo(cx, cy + 44);
+      ctx.lineTo(cx - 3, cy + 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      if (lights) lights.push({ x: cx, y: cy + 24, r: 90, color: '#9ee8ff', alpha: 0.45 });
+    } else if (plunging && p.plungeWindup > 0) {
+      // Apex freeze glint ring before rocket descent
+      ctx.save();
+      ctx.strokeStyle = 'rgba(232, 248, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18 + (0.065 - p.plungeWindup) * 240, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Record Phase-Dash spectral afterimages (Layer 4)
     if (dashing) {
@@ -2552,27 +2623,47 @@
   Renderer.prototype._drawSlashArc = function (ctx, arc, cosmetics) {
     if (!arc) return;
     var trail = resolveTrail(cosmetics);
-    var alpha = clamp(arc.life !== undefined ? arc.life : 1, 0, 1);
+    var maxL = arc.maxLife || 0.2;
+    var lifeNorm = clamp((arc.life !== undefined ? arc.life : 1) / Math.max(0.001, maxL), 0, 1);
     var r = arc.radius || arc.reach || 48;
-    var start = arc.startAngle !== undefined ? arc.startAngle : -0.9;
-    var end = arc.endAngle !== undefined ? arc.endAngle : 0.9;
+    var start = arc.startAngle !== undefined ? arc.startAngle : -0.95;
+    var end = arc.endAngle !== undefined ? arc.endAngle : 0.95;
     var col = arc.crit ? '#ffe066' : arc.color || trail.mid;
 
     ctx.save();
     ctx.translate(arc.x, arc.y);
     if (arc.facing === -1 || arc.dir === -1) ctx.scale(-1, 1);
-    ctx.strokeStyle = hexToRgba(col, alpha * 0.85);
-    ctx.lineWidth = (arc.crit ? 14 : 9) * alpha;
     ctx.lineCap = 'round';
+
+    // Outer bloom crescent
+    ctx.strokeStyle = hexToRgba(col, lifeNorm * 0.34);
+    ctx.lineWidth = (arc.crit ? 26 : 19) * (0.45 + 0.55 * lifeNorm);
     ctx.beginPath();
-    ctx.arc(0, 0, r, start, end);
+    ctx.arc(0, 0, r * (1.03 - 0.05 * lifeNorm), start, end);
     ctx.stroke();
 
-    ctx.strokeStyle = hexToRgba('#ffffff', alpha * 0.9);
-    ctx.lineWidth = (arc.crit ? 5 : 3) * alpha;
+    // Saturated Dead Cells sweep body
+    ctx.strokeStyle = hexToRgba(col, lifeNorm * 0.92);
+    ctx.lineWidth = (arc.crit ? 14 : 10) * (0.35 + 0.65 * lifeNorm);
     ctx.beginPath();
-    ctx.arc(0, 0, r + 2, start + 0.1, end - 0.1);
+    ctx.arc(0, 0, r, start + 0.04, end - 0.04);
     ctx.stroke();
+
+    // Razor-sharp pure-white core edge
+    ctx.strokeStyle = hexToRgba('#ffffff', lifeNorm * 0.98);
+    ctx.lineWidth = (arc.crit ? 5.5 : 3.5) * lifeNorm;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 2.5, start + 0.14, end - 0.14);
+    ctx.stroke();
+
+    // Crisp trailing spark ticks
+    var mid = (start + end) * 0.5;
+    ctx.fillStyle = hexToRgba('#ffffff', lifeNorm * 0.85);
+    for (var s = -1; s <= 1; s += 2) {
+      var ta = mid + s * (end - start) * 0.38;
+      var sr = r + 6 + (1 - lifeNorm) * 10;
+      ctx.fillRect(Math.cos(ta) * sr - 1.5, Math.sin(ta) * sr - 1.5, 3, 3);
+    }
     ctx.restore();
   };
 
