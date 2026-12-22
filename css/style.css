@@ -314,6 +314,43 @@ html, body {
 .curr-shards { color: #78d8ff; }
 .curr-gold { color: #f2dc96; }
 
+.hud-streak-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 2px;
+}
+
+.streak-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  color: #edf3ff;
+  background: rgba(10, 14, 22, 0.72);
+  border-left: 2px solid #edf3ff;
+  text-shadow: 0 1px 2px #000;
+}
+
+.streak-tag.streak-gold {
+  color: #ffe066;
+  border-left-color: #ffe066;
+}
+
+.speed-tag {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #06131c;
+  background: #5cecff;
+  box-shadow: 0 0 8px rgba(92, 236, 255, 0.65);
+}
+
 .icon-svg {
   width: 16px;
   height: 16px;

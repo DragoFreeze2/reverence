@@ -1035,6 +1035,27 @@
     // 14. Pixel-Stepped Gothic Vignette & Hit Flash
     this._drawForegroundAtmosphere(ctx, biome, pal, state.hitFlash);
 
+    // 14b. Dead Cells High-Contrast Impact Frame (Crits / Parries / Shatters / Boss Breaks)
+    if (state.impactFrameTimer && state.impactFrameTimer > 0) {
+      ctx.save();
+      var imp = clamp(state.impactFrameTimer / 0.04, 0, 1);
+      ctx.fillStyle = imp > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(6,8,14,0.28)';
+      ctx.fillRect(0, 0, this._rw, this._rh);
+      if (state.player) {
+        var ipx = this._wx(state.player.x + (state.player.w || 22) * 0.5);
+        var ipy = this._wy(state.player.y + (state.player.h || 42) * 0.5);
+        ctx.fillStyle = '#ffffff';
+        for (var ir = 0; ir < 8; ir++) {
+          var ang = (ir / 8) * Math.PI * 2 + (state.time || 0) * 3;
+          pixLine(ctx,
+            ipx + Math.cos(ang) * 16, ipy + Math.sin(ang) * 16,
+            ipx + Math.cos(ang) * 58, ipy + Math.sin(ang) * 58,
+            ir % 2 === 0 ? '#ffffff' : '#ffea80', 1);
+        }
+      }
+      ctx.restore();
+    }
+
     // 15. Razor-Sharp Nearest-Neighbor Blit from 270p Pixel Buffer to Display Canvas
     if (usePix) {
       var mainCtx = this.ctx;
@@ -1052,7 +1073,24 @@
     var h = this._rh;
     var t = this.time;
 
-    // Banded pixel sky (authentic Dead Cells stepped horizon bands + dither seam)
+    // Nano Banana Poster-Consistent Gothic Pixel-Art Dungeon Backdrop (tiled parallax)
+    var atlas = REV.PixelAtlas;
+    var bgImg = atlas && typeof atlas.getDungeonBg === 'function' ? atlas.getDungeonBg() : null;
+    if (bgImg) {
+      var bgScale = h / Math.max(1, bgImg.naturalHeight);
+      var bgW = Math.max(1, Math.round(bgImg.naturalWidth * bgScale));
+      var offX = -Math.round((camX * 0.14) % bgW);
+      if (offX > 0) offX -= bgW;
+      for (var bx = offX; bx < w; bx += bgW) {
+        ctx.drawImage(bgImg, bx, 0, bgW, h);
+      }
+      // Subtle per-biome color mood wash so every biome feels distinct while staying crisp
+      ctx.fillStyle = hexToRgba(pal.skyTop || '#0d1220', 0.36);
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
+
+    // Procedural Pixel Fallback while image loads
     var skyTop = pal.skyTop || '#0d1220';
     var skyBot = pal.skyBot || '#1c2538';
     var fogCol = pal.fog || '#273348';
@@ -1066,7 +1104,6 @@
     ctx.fillStyle = fogCol;
     ctx.fillRect(0, band2, w, h - band2);
 
-    // Crisp 2px Bayer-style horizontal dither strips between sky bands
     ctx.fillStyle = skyBot;
     for (var dx = 0; dx < w; dx += 4) {
       ctx.fillRect(dx, band1 - 4, 2, 2);
@@ -1078,7 +1115,6 @@
       ctx.fillRect(dx2 + 2, band2 - 2, 2, 2);
     }
 
-    // Crisp 1px pixel stars in upper sky
     ctx.fillStyle = hexToRgba(pal.stoneHi || '#c6d8f0', 0.45);
     for (var st = 0; st < 28; st++) {
       var sx = Math.round((tileHash(st, 3) * w - camX * 0.015) % w);
@@ -1499,11 +1535,14 @@
       lightYOff = -36;
     }
 
-    var spr = atlas && typeof atlas.getPropSprite === 'function' ? atlas.getPropSprite(propKey, frame) : null;
+    var nanoSpr = atlas && typeof atlas.getNanoSprite === 'function' ? atlas.getNanoSprite(propKey) : null;
+    var spr = nanoSpr || (atlas && typeof atlas.getPropSprite === 'function' ? atlas.getPropSprite(propKey, frame) : null);
     var sprH = 34;
     if (spr) {
-      var sw = Math.round(spr.width * this._zoom);
-      var sh = Math.round(spr.height * this._zoom);
+      var targetH = nanoSpr ? (propKey === 'biome_exit' ? 56 : propKey === 'monument' ? 48 : 38) : spr.height;
+      var sc = nanoSpr ? (targetH / Math.max(1, spr.naturalHeight || spr.height)) : 1;
+      var sw = Math.round((spr.naturalWidth || spr.width) * sc * this._zoom);
+      var sh = Math.round((spr.naturalHeight || spr.height) * sc * this._zoom);
       sprH = sh;
       ctx.drawImage(spr, Math.round(px - sw * 0.5), Math.round(py - sh), sw, sh);
     } else {
@@ -1793,8 +1832,15 @@
       pixLine(ctx, px, py - 10, px, py - 34, '#6c778e', 1);
     }
 
-    var spr = atlas && typeof atlas.getEnemySprite === 'function' ? atlas.getEnemySprite(kind, frame) : null;
+    var nanoSpr = atlas && typeof atlas.getNanoSprite === 'function' ? atlas.getNanoSprite(kind) : null;
+    var spr = nanoSpr || (atlas && typeof atlas.getEnemySprite === 'function' ? atlas.getEnemySprite(kind, frame) : null);
     var sprH = Math.round(h * this._scale);
+
+    // Elite Construct aura ring
+    if (e.isElite) {
+      pixCircleRing(ctx, px, py, Math.round(sprH * 0.58 + Math.sin(t * 7) * 2), '#ff4058', 1);
+      pixCircleRing(ctx, px, py, Math.round(sprH * 0.48), '#ffd05c', 1);
+    }
 
     ctx.save();
     var offY = 0;
@@ -1819,8 +1865,10 @@
     }
 
     if (spr) {
-      var sw = Math.round(spr.width * this._zoom);
-      var sh = Math.round(spr.height * this._zoom);
+      var targetH = nanoSpr ? (e.isElite ? 40 : 34) : spr.height;
+      var sc = nanoSpr ? (targetH / Math.max(1, spr.naturalHeight || spr.height)) : 1;
+      var sw = Math.round((spr.naturalWidth || spr.width) * sc * this._zoom);
+      var sh = Math.round((spr.naturalHeight || spr.height) * sc * this._zoom);
       sprH = sh;
       ctx.drawImage(spr, -Math.round(sw * 0.5), -Math.round(sh * 0.5), sw, sh);
       if (flash) {
@@ -1875,7 +1923,8 @@
       pixLine(ctx, px + 10, py - 34, px + 10, py - 150, '#535d70', 2);
     }
 
-    var spr = atlas && typeof atlas.getBossSprite === 'function' ? atlas.getBossSprite(kind, phase, frame) : null;
+    var nanoSpr = atlas && typeof atlas.getNanoSprite === 'function' ? atlas.getNanoSprite(kind) : null;
+    var spr = nanoSpr || (atlas && typeof atlas.getBossSprite === 'function' ? atlas.getBossSprite(kind, phase, frame) : null);
     var sprH = 88;
 
     ctx.save();
@@ -1889,8 +1938,10 @@
     }
 
     if (spr) {
-      var sw = Math.round(spr.width * this._zoom);
-      var sh = Math.round(spr.height * this._zoom);
+      var targetH = nanoSpr ? 92 : spr.height;
+      var sc = nanoSpr ? (targetH / Math.max(1, spr.naturalHeight || spr.height)) : 1;
+      var sw = Math.round((spr.naturalWidth || spr.width) * sc * this._zoom);
+      var sh = Math.round((spr.naturalHeight || spr.height) * sc * this._zoom);
       sprH = sh;
       ctx.drawImage(spr, -Math.round(sw * 0.5), -Math.round(sh * 0.5), sw, sh);
       if (flash) {
@@ -2104,14 +2155,32 @@
     }
     drawPixelRibbonChain(ctx, pixRibbonPts, ribbon);
 
-    // LAYER 2 & 3: Modular Pixel-Art Sword Sprite
+    // Dead Cells Speed Boost cyan horizontal speed-lines
+    if (p.speedBoostTimer && p.speedBoostTimer > 0) {
+      ctx.save();
+      for (var sl = 0; sl < 5; sl++) {
+        var sy = py - 18 + sl * 9 + Math.round(Math.sin(t * 22 + sl * 2.1) * 2);
+        var slen = 12 + ((Math.floor(t * 30) + sl * 7) % 16);
+        var sx = px - dir * (10 + sl * 4);
+        pixLine(ctx, sx, sy, sx - dir * slen, sy, sl % 2 === 0 ? '#5cecff' : '#ffffff', 1);
+      }
+      ctx.restore();
+    }
+
+    // LAYER 2 & 3: Poster-Quality Nano Banana Hero Sword (or Modular Forge Blade)
+    var nanoHero = (atlas && typeof atlas.getHeroSwordCanvas === 'function' && (!bladeId || bladeId === 'longsword'))
+      ? atlas.getHeroSwordCanvas(metal) : null;
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(angle);
     if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing) {
       ctx.globalAlpha = 0.45;
     }
-    if (swordSpr) {
+    if (nanoHero) {
+      var nh = Math.round(46 * this._zoom);
+      var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
+      ctx.drawImage(nanoHero, -Math.round(nw * 0.5), -Math.round(nh * 0.56), nw, nh);
+    } else if (swordSpr) {
       var sw = Math.round(swordSpr.width * this._zoom);
       var sh = Math.round(swordSpr.height * this._zoom);
       ctx.drawImage(swordSpr, -Math.round(pivot.x * this._zoom), -Math.round(pivot.y * this._zoom), sw, sh);

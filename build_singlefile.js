@@ -68,6 +68,38 @@ function build() {
     }
   }
 
+  // Inline Nano Banana sprite pack & dungeon backdrop into window.REV.INLINE_ASSETS
+  const nanoFiles = [
+    'assets/dungeon_bg.jpg',
+    'assets/sprites/hero_sword.png',
+    'assets/sprites/errant_halberd.png',
+    'assets/sprites/shield_warden.png',
+    'assets/sprites/siege_wheel.png',
+    'assets/sprites/monolith_obelisk.png',
+    'assets/sprites/twin_sabers.png',
+    'assets/sprites/thrusting_lance.png',
+    'assets/sprites/pendulum_turret.png',
+    'assets/sprites/chained_censer.png',
+    'assets/sprites/tolling_belfry.png',
+    'assets/sprites/crucible_maw.png',
+    'assets/sprites/astrolabe_sovereign.png',
+    'assets/sprites/edict_champion.png',
+    'assets/sprites/monument.png',
+    'assets/sprites/oath_shrine.png',
+    'assets/sprites/reforge_anvil.png',
+    'assets/sprites/biome_exit.png'
+  ];
+  const inlineAssets = {};
+  for (const rel of nanoFiles) {
+    const full = path.join(ROOT, rel);
+    if (fs.existsSync(full)) {
+      const mime = rel.endsWith('.jpg') ? 'image/jpeg' : 'image/png';
+      inlineAssets[rel] = `data:${mime};base64,${fs.readFileSync(full).toString('base64')}`;
+    }
+  }
+  const inlineScript = `<script>window.REV=window.REV||{};window.REV.INLINE_ASSETS=${JSON.stringify(inlineAssets)};</script>\n`;
+  html = html.replace(/<head>/i, () => `<head>\n${inlineScript}`);
+
   // Write both output targets
   for (const outPath of [DIST_OUT, ARTIFACT_OUT]) {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });

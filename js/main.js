@@ -228,6 +228,9 @@
         hudVBastion: $('hud-v-bastion'),
         hudShards: $('hud-shards'),
         hudGold: $('hud-gold'),
+        hudStreak: $('hud-streak'),
+        hudStreakCount: $('hud-streak-count'),
+        hudSpeed: $('hud-speed'),
 
         hudBiomeName: $('hud-biome-name'),
         hudBiomeSub: $('hud-biome-sub'),
@@ -978,6 +981,17 @@
       const carriedShards = p.emberShards != null ? p.emberShards : (state.runShards || 0);
       this.dom.hudShards.textContent = String(carriedShards);
       this.dom.hudGold.textContent = String(p.gold != null ? p.gold : 0);
+
+      // Dead Cells No-Hit Kill Streak & Speed Boost HUD
+      const ks = p.killStreak || 0;
+      if (this.dom.hudStreak) {
+        this.dom.hudStreak.classList.toggle('hidden', ks <= 0);
+        this.dom.hudStreak.classList.toggle('streak-gold', ks >= 15);
+        if (this.dom.hudStreakCount) this.dom.hudStreakCount.textContent = String(ks);
+      }
+      if (this.dom.hudSpeed) {
+        this.dom.hudSpeed.classList.toggle('hidden', !(p.speedBoostTimer > 0));
+      }
 
       // Biome Banner
       if (state.biome) {

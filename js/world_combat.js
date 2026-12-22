@@ -281,6 +281,7 @@
     this.time = 0;
     this.accumulator = 0;
     this.hitstopTimer = 0;
+    this.impactFrameTimer = 0;
     this.slowMoTimer = 0;
     this.screenShake = 0;
     this.hitFlash = 0;
@@ -315,7 +316,7 @@
     this.floatingTexts = [];
     this.activePrompt = null;
 
-    this.camera = { x: 0, y: 0, w: 960, h: 540, tx: 0, ty: 0 };
+    this.camera = { x: 0, y: 0, w: 960, h: 540, tx: 0, ty: 0, zoom: 1.0 };
 
     this.runStats = {
       kills: 0,
@@ -560,6 +561,12 @@
       // Dead Cells Rally (recoverable recent damage)
       rallyHp: 0,
       rallyTimer: 0,
+
+      // Dead Cells Kill Streak & Speed Boost
+      killStreak: 0,
+      rapidKillCount: 0,
+      rapidKillWindow: 0,
+      speedBoostTimer: 0,
 
       // Dash & i-frames
       dashTimer: 0,
@@ -1496,15 +1503,17 @@
     var data = getData();
     var def = byId(data.ENEMIES, enemyId) || FALLBACK_ENEMIES[enemyId] || FALLBACK_ENEMIES.errant_halberd;
     var sealCfg = this._getSealConfig(this.sealTier);
-    var tierScale = 1 + (tier - 1) * 0.32;
-    var hp = Math.round((def.hp || 75) * tierScale * (sealCfg.hpMult || 1.0));
-    var dmg = Math.round((def.damage || 14) * (1 + (tier - 1) * 0.22) * (sealCfg.dmgMult || 1.0));
-    var sz = def.size || 34;
+    var isElite = (tier >= 1 && rng() < 0.16);
+    var tierScale = 1 + (tier - 1) * 0.36;
+    var hp = Math.round((def.hp || 75) * tierScale * (sealCfg.hpMult || 1.0) * (isElite ? 1.85 : 1.05));
+    var dmg = Math.round((def.damage || 14) * 1.48 * (1 + (tier - 1) * 0.24) * (sealCfg.dmgMult || 1.0) * (isElite ? 1.28 : 1.0));
+    var sz = (def.size || 34) + (isElite ? 6 : 0);
 
     return {
       uid: this.nextEntityId++,
       id: def.id,
-      name: def.name,
+      name: (isElite ? 'Elite ' : '') + def.name,
+      isElite: isElite,
       aiType: def.aiType || 'melee_lunge',
       x: x,
       y: y,
@@ -1518,13 +1527,13 @@
       hp: hp,
       maxHp: hp,
       damage: dmg,
-      speed: def.speed || 120,
+      speed: Math.round((def.speed || 120) * (isElite ? 1.24 : 1.14)),
       range: def.range || 76,
-      telegraphDur: def.telegraph || 0.45,
-      attackCooldown: def.cooldown || 1.35,
-      xpShards: def.xpShards || 3,
-      gold: def.gold || 18,
-      color: def.color || '#9aa4b8',
+      telegraphDur: Math.max(0.32, (def.telegraph || 0.44) * (isElite ? 0.84 : 0.94)),
+      attackCooldown: Math.max(0.55, (def.cooldown || 1.35) * (isElite ? 0.68 : 0.78)),
+      xpShards: Math.round((def.xpShards || 3) * (isElite ? 2.6 : 1)),
+      gold: Math.round((def.gold || 18) * (isElite ? 2.5 : 1)),
+      color: isElite ? '#ff4058' : (def.color || '#9aa4b8'),
       shieldFront: def.aiType === 'shielded' || def.id === 'shield_warden',
       shieldedByObelisk: 0,
       state: 'patrol', // 'patrol' | 'chase' | 'telegraph' | 'attack' | 'recover' | 'stagger'
@@ -1609,6 +1618,15 @@
     this.time += clampedDt;
     if (this.mode === 'combat' || this.mode === 'boss') {
       this.runStats.elapsed += clampedDt;
+    }
+
+    // Decay Impact Frame & Camera Micro-Zoom Punch
+    if (this.impactFrameTimer > 0) {
+      this.impactFrameTimer = Math.max(0, this.impactFrameTimer - clampedDt);
+    }
+    if (this.camera && this.camera.zoom !== 1.0) {
+      this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.0, Math.min(1, clampedDt * 14));
+      if (Math.abs(this.camera.zoom - 1.0) < 0.002) this.camera.zoom = 1.0;
     }
 
     // Hitstop freeze frames (micro-pause on impact/crit/parry/shatter)
@@ -1756,6 +1774,13 @@
       p.rallyHp = Math.max(p.hp, p.rallyHp - p.maxHp * 0.45 * dt);
     }
     p.rallyHp = Math.max(p.hp, Math.min(p.maxHp, p.rallyHp || p.hp));
+    if (p.rapidKillWindow > 0) {
+      p.rapidKillWindow -= dt;
+      if (p.rapidKillWindow <= 0) p.rapidKillCount = 0;
+    }
+    if (p.speedBoostTimer > 0) {
+      p.speedBoostTimer = Math.max(0, p.speedBoostTimer - dt);
+    }
     for (var s = 0; s < 2; s++) {
       if (p.skillCooldowns[s] > 0) p.skillCooldowns[s] = Math.max(0, p.skillCooldowns[s] - dt);
     }
@@ -1933,11 +1958,12 @@
       this._updatePlayerAttack(dt);
     }
 
-    // Horizontal Movement
+    // Horizontal Movement (boosted +32% during Dead Cells Speed Boost!)
     if (p.wallJumpLock <= 0 && p.staggerTimer <= 0) {
-      var accel = p.onGround ? 2800 : 2000;
+      var spdMult = p.speedBoostTimer > 0 ? 1.32 : 1.0;
+      var accel = (p.onGround ? 2800 : 2000) * spdMult;
       var decel = p.onGround ? 2600 : 900;
-      var maxSpd = p.attackSlot ? 140 : 325;
+      var maxSpd = (p.attackSlot ? 140 : 325) * spdMult;
       if (Math.abs(moveX) > 0.1) {
         if (!p.attackSlot) p.facing = moveX > 0 ? 1 : -1;
         p.vx = clamp(p.vx + moveX * accel * dt, -maxSpd, maxSpd);
@@ -2661,6 +2687,18 @@
     var p = this.player;
     var dmg = hit.baseDamage || 15;
 
+    // Tower-Shield Warden frontal block (forces Phase-Dash behind, Parry, Plunge-Slam, or Bell shatter!)
+    if (target.shieldFront && target.staggerTimer <= 0 && !hit.isHeavy && !hit.breaksShield && !hit.isCrit) {
+      var attackerSide = Math.sign((p.x + p.w * 0.5) - (target.x + target.w * 0.5));
+      if (attackerSide !== 0 && attackerSide === target.facing) {
+        this._sfx('parry', { pitch: 0.78 });
+        this._spawnSparks(target.x + target.w * 0.5 + target.facing * 12, target.y + target.h * 0.45, 10, '#c8d8f0', target.facing * 110, -50);
+        this._addFloatingText(target.x + target.w * 0.5, target.y - 10, 'BLOCKED', '#b8c8e0', false);
+        p.vx = -target.facing * 120;
+        return;
+      }
+    }
+
     // Stage 2: Virtue exponential scaling (1.15^(v-1))
     dmg *= this._virtueMultiplier(hit.virtues);
 
@@ -2725,9 +2763,13 @@
       this._applyStatus(target, 'cinder', 1, finalDmg);
     }
 
-    // Stage 6: Feedback (hitstop, sparks, damage numbers, sfx)
-    this.hitstopTimer = Math.max(this.hitstopTimer, brittleShatter ? 0.065 : (isCrit ? 0.045 : 0.025));
-    this.screenShake = Math.max(this.screenShake, isCrit ? 6 : 3);
+    // Stage 6: Feedback (hitstop, Dead Cells impact frames, micro-zoom punch, sparks, damage numbers)
+    this.hitstopTimer = Math.max(this.hitstopTimer, brittleShatter ? 0.072 : (isCrit ? 0.052 : 0.026));
+    if (isCrit || brittleShatter) {
+      this.impactFrameTimer = Math.max(this.impactFrameTimer, brittleShatter ? 0.042 : 0.032);
+      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, brittleShatter ? 1.065 : 1.045);
+    }
+    this.screenShake = Math.max(this.screenShake, isCrit ? 7 : 3);
     this._sfx(isCrit ? 'crit' : 'hit_metal', { pitch: 0.92 + Math.random() * 0.16 });
     this._spawnSparks(target.x + target.w * 0.5, target.y + target.h * 0.45, isCrit ? 12 : 6, isCrit ? '#ffd86b' : '#ffffff', (hit.knockX || 0) * 0.6, -60);
     this._addFloatingText(target.x + target.w * 0.5, target.y - 6, '' + finalDmg + (isCrit ? '!' : ''), isCrit ? '#ffd86b' : '#f2f4f8', isCrit);
@@ -2862,6 +2904,38 @@
 
     var p = this.player;
     this.runStats.kills++;
+    // Dead Cells No-Hit Kill Streak & Flawless Milestones
+    p.killStreak = (p.killStreak || 0) + 1;
+    if (p.killStreak === 15) {
+      p.emberShards = (p.emberShards || 0) + 15;
+      this._emit('toast', { text: '15-KILL FLAWLESS STREAK! +15 SHARDS', kind: 'gold' });
+      this._sfx('virtue');
+    } else if (p.killStreak === 30) {
+      p.emberShards = (p.emberShards || 0) + 30;
+      this._emit('toast', { text: '30-KILL UNTOUCHED! +30 SHARDS', kind: 'gold' });
+      this._sfx('virtue');
+    }
+
+    // Dead Cells Rapid-Kill Speed Boost (5 rapid kills -> +32% speed + cyan speed-lines!)
+    p.rapidKillWindow = 5.5;
+    p.rapidKillCount = (p.rapidKillCount || 0) + 1;
+    if (p.rapidKillCount >= 5) {
+      var wasActive = p.speedBoostTimer > 0;
+      p.speedBoostTimer = 6.5;
+      if (!wasActive) {
+        this._addFloatingText(p.x + p.w * 0.5, p.y - 26, 'SPEED BOOST!', '#5cecff', true);
+        this._sfx('perfect_dash', { pitch: 1.25 });
+      }
+    }
+
+    // Extra impact frame punch on Elite kills
+    if (target.isElite) {
+      this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.045);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
+      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.07);
+      this._addFloatingText(cx, cy - 18, 'ELITE SHATTERED!', '#ff5c72', true);
+    }
+
     if (p.curseKills > 0) {
       p.curseKills--;
       if (p.curseKills === 0) {
@@ -3000,8 +3074,10 @@
       p.invulnTimer = 0.35;
       p.riposteTimer = 4.0;
       this.runStats.parries++;
-      this.hitstopTimer = 0.065;
-      this.screenShake = 8;
+      this.hitstopTimer = 0.072;
+      this.impactFrameTimer = 0.042;
+      if (this.camera) this.camera.zoom = 1.06;
+      this.screenShake = 9;
       this._sfx('parry');
       this._spawnSparks(p.x + p.w * 0.5 + p.facing * 20, p.y + p.h * 0.4, 18, '#ffd86b', p.facing * 150, -60);
       this._addFloatingText(p.x + p.w * 0.5, p.y - 18, 'PARRY!', '#ffd86b', true);
@@ -3043,6 +3119,7 @@
     }
 
     p.hp -= dmg;
+    p.killStreak = 0;
     p.invulnTimer = 0.72;
     p.hurtFlash = 0.25;
     p.noHitTimer = 0;
@@ -4054,6 +4131,7 @@
       time: this.time,
       screenShake: this.screenShake,
       hitFlash: this.hitFlash,
+      impactFrameTimer: this.impactFrameTimer,
       runStats: this.runStats,
       activePrompt: this.activePrompt,
       metaSave: this.metaSave

@@ -1960,7 +1960,93 @@
     _enemyCache = {};
     _bossCache = {};
     _propCache = {};
+    _tintedHeroCache = {};
   }
+
+  // --------------------------------------------------------------------------
+  // 8. NANO BANANA PIXEL-ART SPRITE LOADER (Poster-Consistent Layers)
+  // --------------------------------------------------------------------------
+  var _nanoSprites = {};
+  var _nanoLoaded = {};
+  var _tintedHeroCache = {};
+  var NANO_MANIFEST = {
+    hero_sword: 'assets/sprites/hero_sword.png',
+    errant_halberd: 'assets/sprites/errant_halberd.png',
+    shield_warden: 'assets/sprites/shield_warden.png',
+    siege_wheel: 'assets/sprites/siege_wheel.png',
+    monolith_obelisk: 'assets/sprites/monolith_obelisk.png',
+    twin_sabers: 'assets/sprites/twin_sabers.png',
+    thrusting_lance: 'assets/sprites/thrusting_lance.png',
+    pendulum_turret: 'assets/sprites/pendulum_turret.png',
+    chained_censer: 'assets/sprites/chained_censer.png',
+    tolling_belfry: 'assets/sprites/tolling_belfry.png',
+    crucible_maw: 'assets/sprites/crucible_maw.png',
+    astrolabe_sovereign: 'assets/sprites/astrolabe_sovereign.png',
+    edict_champion: 'assets/sprites/edict_champion.png',
+    monument: 'assets/sprites/monument.png',
+    oath_shrine: 'assets/sprites/oath_shrine.png',
+    reforge_anvil: 'assets/sprites/reforge_anvil.png',
+    biome_exit: 'assets/sprites/biome_exit.png',
+    dungeon_bg: 'assets/dungeon_bg.jpg'
+  };
+
+  function preloadNanoSprites() {
+    if (typeof Image === 'undefined') return;
+    var inlineMap = (root.REV && root.REV.INLINE_ASSETS) || {};
+    var keys = Object.keys(NANO_MANIFEST);
+    for (var i = 0; i < keys.length; i++) {
+      (function (k) {
+        if (_nanoSprites[k]) return;
+        var rel = NANO_MANIFEST[k];
+        var img = new Image();
+        img.onload = function () {
+          _nanoLoaded[k] = true;
+        };
+        img.src = inlineMap[rel] || rel;
+        _nanoSprites[k] = img;
+      })(keys[i]);
+    }
+  }
+
+  function getNanoSprite(key) {
+    if (!key) return null;
+    if (!_nanoSprites[key] && NANO_MANIFEST[key]) preloadNanoSprites();
+    var img = _nanoSprites[key];
+    if (img && _nanoLoaded[key] && img.naturalWidth > 0) return img;
+    return null;
+  }
+
+  function getDungeonBg() {
+    return getNanoSprite('dungeon_bg');
+  }
+
+  function getHeroSwordCanvas(metalPalette) {
+    var img = getNanoSprite('hero_sword');
+    if (!img) return null;
+    var metal = resolveMetal(metalPalette);
+    var mId = metal.id || 'steel';
+    if (mId === 'steel' || mId === 'forged_steel') return img;
+    if (_tintedHeroCache[mId]) return _tintedHeroCache[mId];
+    if (typeof document === 'undefined' || !document.createElement) return img;
+    var c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    var cx = c.getContext('2d');
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(img, 0, 0);
+    // Apply subtle metal patina tint onto the blade without muddying dark outlines
+    cx.globalCompositeOperation = 'source-atop';
+    cx.fillStyle = metal.base || '#c2d0e2';
+    cx.globalAlpha = 0.28;
+    cx.fillRect(0, 0, c.width, Math.round(c.height * 0.72));
+    cx.globalAlpha = 1;
+    cx.globalCompositeOperation = 'source-over';
+    _tintedHeroCache[mId] = c;
+    return c;
+  }
+
+  // Kick off async preloading automatically in browser environments
+  preloadNanoSprites();
 
   // --------------------------------------------------------------------------
   // PUBLIC MODULE EXPORT (window.REV.PixelAtlas)
@@ -1973,9 +2059,13 @@
     addOutline: addOutline,
     getBiomeTiles: getBiomeTiles,
     getSwordSprite: getSwordSprite,
+    getHeroSwordCanvas: getHeroSwordCanvas,
     getEnemySprite: getEnemySprite,
     getBossSprite: getBossSprite,
     getPropSprite: getPropSprite,
+    getNanoSprite: getNanoSprite,
+    getDungeonBg: getDungeonBg,
+    preloadNanoSprites: preloadNanoSprites,
     drawPixelText: drawPixelText,
     measurePixelText: measurePixelText,
     clearCache: clearCache
