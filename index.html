@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0c10">
+  <title>REVERENCE — Kinetic Sword Roguelike</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game-root">
+    <!-- Full-Viewport Game Canvas -->
+    <canvas id="game-canvas" aria-label="Reverence Game Canvas"></canvas>
+
+    <!-- Live Gameplay HUD -->
+    <div id="hud-layer" class="hidden" aria-live="polite">
+      <!-- Top Row -->
+      <div class="hud-top-bar">
+        <!-- Top-Left: Integrity, Curse Seal, Flasks, Virtues, Currencies -->
+        <div id="hud-top-left" class="hud-panel">
+          <div class="hp-row">
+            <span id="hud-seal-badge" class="seal-badge" title="Active Seal Tier">0S</span>
+            <div class="hp-bar-wrap" aria-label="Integrity">
+              <div id="hud-hp-trail" class="hp-bar-trail"></div>
+              <div id="hud-hp-fill" class="hp-bar-fill"></div>
+              <span id="hud-hp-text" class="hp-bar-text">100 / 100</span>
+            </div>
+            <!-- Curse Seal Indicator (geometric cracked hex, zero living imagery) -->
+            <div id="hud-curse" class="curse-badge hidden" title="Curse Active: Shatter foes without taking a hit">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="none" stroke="currentColor" stroke-width="2"/>
+                <polyline points="12,4 10,11 14,13 11,20" fill="none" stroke="currentColor" stroke-width="2"/>
+              </svg>
+              <span id="hud-curse-count">5</span>
+            </div>
+          </div>
+
+          <div class="hud-sub-row">
+            <!-- Integrity Flask Charges -->
+            <div id="hud-flasks" class="flask-pips" title="Integrity Flask Charges"></div>
+
+            <!-- Virtue Counters -->
+            <div id="hud-virtues" class="virtue-pills">
+              <span class="virtue-pill v-temper" title="Temper (Red)">
+                <i class="v-gem"></i><span id="hud-v-temper">1</span>
+              </span>
+              <span class="virtue-pill v-acuity" title="Acuity (Purple)">
+                <i class="v-gem"></i><span id="hud-v-acuity">1</span>
+              </span>
+              <span class="virtue-pill v-bastion" title="Bastion (Green)">
+                <i class="v-gem"></i><span id="hud-v-bastion">1</span>
+              </span>
+            </div>
+
+            <!-- Currencies: Ember Shards & Gilded Marks -->
+            <div id="hud-currencies" class="currency-pills">
+              <span class="curr-pill curr-shards" title="Carried Ember Shards (Spend at Grand Forge)">
+                <svg class="icon-xs" viewBox="0 0 16 16" aria-hidden="true">
+                  <polygon points="8,1 13,6 10,15 6,15 3,6" fill="currentColor"/>
+                </svg>
+                <span id="hud-shards">0</span>
+              </span>
+              <span class="curr-pill curr-gold" title="Gilded Marks">
+                <svg class="icon-xs" viewBox="0 0 16 16" aria-hidden="true">
+                  <polygon points="8,1 14,8 8,15 2,8" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <rect x="6" y="6" width="4" height="4" fill="currentColor"/>
+                </svg>
+                <span id="hud-gold">0</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Center: Biome Name, Boss Bar, Toasts -->
+        <div id="hud-top-center">
+          <div id="hud-biome" class="biome-banner">
+            <span id="hud-biome-name">The Monument Grounds</span>
+            <span id="hud-biome-sub" class="biome-sub">Hub</span>
+          </div>
+
+          <div id="hud-boss" class="boss-bar-panel hidden">
+            <div class="boss-header">
+              <span id="hud-boss-name" class="boss-name">THE TOLLING BELFRY</span>
+              <span id="hud-boss-sub" class="boss-sub">Tier I Construct</span>
+            </div>
+            <div class="boss-bar-track">
+              <div id="hud-boss-fill" class="boss-bar-fill"></div>
+            </div>
+          </div>
+
+          <div id="hud-toasts" class="toast-stack"></div>
+        </div>
+
+        <!-- Top-Right: Minimap + Controls -->
+        <div id="hud-top-right" class="hud-panel hud-right-cluster">
+          <div class="minimap-wrap">
+            <canvas id="minimap-canvas" width="136" height="44"></canvas>
+            <span id="hud-progress" class="progress-text">0 / 0</span>
+          </div>
+          <div class="hud-quick-btns">
+            <button id="btn-autohit" class="icon-btn" type="button" title="Toggle Auto-Hit Assist" aria-pressed="false">
+              <span class="btn-tag">AUTO</span>
+            </button>
+            <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound" aria-pressed="false">
+              <svg id="icon-sound-on" class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="4,9 9,9 14,5 14,19 9,15 4,15" fill="currentColor"/>
+                <path d="M17,8 C19.5,10 19.5,14 17,16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M19.5,5.5 C23,9 23,15 19.5,18.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              <svg id="icon-sound-off" class="icon-svg hidden" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="4,9 9,9 14,5 14,19 9,15 4,15" fill="currentColor"/>
+                <line x1="17" y1="9" x2="22" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <line x1="22" y1="9" x2="17" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
+            <button id="btn-pause" class="icon-btn" type="button" title="Pause & Settings">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" fill="currentColor"/>
+                <rect x="14" y="5" width="4" height="14" fill="currentColor"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contextual Interact Prompt -->
+      <div id="hud-interact-banner" class="interact-banner hidden">
+        <span class="interact-key">F</span>
+        <span id="hud-interact-text">Interact</span>
+      </div>
+
+      <!-- Compact Loadout Strip (Desktop / Wide View) -->
+      <div id="hud-loadout" class="loadout-strip">
+        <div class="slot-card" id="slot-primary">
+          <span class="slot-key">J</span>
+          <span class="slot-label">STANCE</span>
+          <span class="slot-name" id="slot-primary-name">Vigilant Edge</span>
+        </div>
+        <div class="slot-card" id="slot-secondary">
+          <span class="slot-key">K</span>
+          <span class="slot-label">RELIC</span>
+          <span class="slot-name" id="slot-secondary-name">Aegis Shield</span>
+          <div class="slot-cd" id="slot-secondary-cd"></div>
+        </div>
+        <div class="slot-card" id="slot-skill1">
+          <span class="slot-key">Q</span>
+          <span class="slot-label">SKILL I</span>
+          <span class="slot-name" id="slot-skill1-name">Empty</span>
+          <div class="slot-cd" id="slot-skill1-cd"></div>
+        </div>
+        <div class="slot-card" id="slot-skill2">
+          <span class="slot-key">E</span>
+          <span class="slot-label">SKILL II</span>
+          <span class="slot-name" id="slot-skill2-name">Empty</span>
+          <div class="slot-cd" id="slot-skill2-cd"></div>
+        </div>
+        <div class="oath-pips" id="hud-oaths" title="Equipped Oath Perks"></div>
+      </div>
+
+      <!-- Mobile / iPhone Multi-Touch Controls -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <!-- Left: Responsive Virtual Stick / D-Pad -->
+        <div id="touch-left" class="touch-left">
+          <div id="vstick-zone" class="vstick-zone" aria-label="Movement Stick">
+            <div class="vstick-ring">
+              <span class="vstick-dir dir-u"></span>
+              <span class="vstick-dir dir-d"></span>
+              <span class="vstick-dir dir-l"></span>
+              <span class="vstick-dir dir-r"></span>
+              <div id="vstick-nub" class="vstick-nub"></div>
+            </div>
+          </div>
+          <div class="touch-hint-plunge">DOWN + JUMP = PLUNGE &bull; SWIPE = DASH</div>
+        </div>
+
+        <!-- Right: Ergonomically Arched Combat Buttons -->
+        <div id="touch-right" class="touch-right">
+          <button id="tbtn-interact" class="tbtn tbtn-interact hidden" type="button" data-action="interact">
+            <span class="tbtn-title">OATH</span>
+            <span id="tbtn-interact-sub" class="tbtn-sub">ACT</span>
+          </button>
+
+          <button id="tbtn-flask" class="tbtn tbtn-flask" type="button" data-action="flask">
+            <span class="tbtn-title">FLASK</span>
+            <span id="tbtn-flask-count" class="tbtn-sub">1</span>
+          </button>
+
+          <button id="tbtn-skill1" class="tbtn tbtn-skill1" type="button" data-action="skill1">
+            <span class="tbtn-title">SK1</span>
+            <span id="tbtn-skill1-cd" class="tbtn-sub"></span>
+          </button>
+
+          <button id="tbtn-skill2" class="tbtn tbtn-skill2" type="button" data-action="skill2">
+            <span class="tbtn-title">SK2</span>
+            <span id="tbtn-skill2-cd" class="tbtn-sub"></span>
+          </button>
+
+          <button id="tbtn-secondary" class="tbtn tbtn-secondary" type="button" data-action="secondary">
+            <span class="tbtn-title">RELIC</span>
+            <span id="tbtn-secondary-cd" class="tbtn-sub"></span>
+          </button>
+
+          <button id="tbtn-dash" class="tbtn tbtn-dash" type="button" data-action="dash">
+            <span class="tbtn-title">DASH</span>
+          </button>
+
+          <button id="tbtn-jump" class="tbtn tbtn-jump" type="button" data-action="jump">
+            <span class="tbtn-title">JUMP</span>
+          </button>
+
+          <button id="tbtn-primary" class="tbtn tbtn-primary" type="button" data-action="primary">
+            <span class="tbtn-title">STRIKE</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Title Screen Overlay -->
+    <div id="title-screen" class="title-screen">
+      <div class="title-card">
+        <div class="title-emblem" aria-hidden="true">
+          <svg viewBox="0 0 120 120">
+            <polygon points="60,8 106,34 106,86 60,112 14,86 14,34" fill="none" stroke="#d4a84f" stroke-width="2.5" opacity="0.85"/>
+            <polygon points="60,18 96,39 96,81 60,102 24,81 24,39" fill="none" stroke="#7d5d22" stroke-width="1.5" opacity="0.7"/>
+            <polygon points="60,20 65,78 60,86 55,78" fill="#e6ecf5"/>
+            <line x1="60" y1="22" x2="60" y2="82" stroke="#9aa6bd" stroke-width="1.5"/>
+            <rect x="40" y="76" width="40" height="6" rx="2" fill="#d4a84f"/>
+            <rect x="57" y="82" width="6" height="16" fill="#3a2f26"/>
+            <polygon points="60,104 65,98 60,94 55,98" fill="#d4a84f"/>
+            <path d="M62,99 C74,95 82,104 92,94" fill="none" stroke="#c83232" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+
+        <h1 class="title-logo">REVERENCE</h1>
+        <p class="title-tagline">Awakened in Iron. Bound by Oath.</p>
+
+        <div class="title-meta-row">
+          <span id="title-seal-badge" class="seal-pill">Seal Tier 0S</span>
+          <span id="title-shards-badge" class="meta-pill">0 Ember Shards</span>
+          <span id="title-lore-badge" class="meta-pill">0 / 12 Tablets</span>
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-continue-run" class="btn-forge btn-primary hidden" type="button">
+            Continue Run
+            <span id="btn-continue-sub" class="btn-sub-note"></span>
+          </button>
+          <button id="btn-enter-hub" class="btn-forge btn-gold" type="button">
+            Enter Monument Grounds
+          </button>
+          <button id="btn-title-settings" class="btn-forge btn-ghost" type="button">
+            Settings &amp; Assist Options
+          </button>
+        </div>
+
+        <div class="title-controls-note">
+          <div><strong>Keyboard:</strong> WASD / Arrows &bull; Space Jump &bull; J/Z Strike &bull; K/X Relic &bull; Q/E Skills &bull; Shift Dash &bull; F Interact &bull; H Flask</div>
+          <div><strong>iPhone &amp; Gamepad:</strong> Full Multi-Touch HUD + Swipe-to-Dash + Auto-Hit Assist + MFi / Backbone / PS5 / Xbox Controller</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Overlay (Forge, Virtues, Relics, Grand Forge, Oath Stone, Reforge Anvil, Biome Gate, Lore, Settings, Summary) -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div id="modal-box" class="modal-box">
+        <div class="modal-header">
+          <div>
+            <h2 id="modal-title" class="modal-title">Forge</h2>
+            <p id="modal-subtitle" class="modal-subtitle"></p>
+          </div>
+          <button id="modal-close-btn" class="modal-close" type="button" aria-label="Close">&times;</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+        <div id="modal-footer" class="modal-footer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts loaded in strict dependency order -->
+  <script src="js/data.js"></script>
+  <script src="js/audio_render.js"></script>
+  <script src="js/world_combat.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
