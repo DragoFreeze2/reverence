@@ -15035,27 +15035,19 @@ body.layout-editing .le-selected {
       }
     }
 
-    // Locked Passage Reward Doors block entry into locked treasure vaults
+    // Passage Reward Doors: unlocked vaults open with celebratory sparks; locked bonus doors NEVER soft-lock the hallway!
     if (this.mode === 'transition') {
       for (var ri = 0; ri < this.interactables.length; ri++) {
         var it = this.interactables[ri];
-        if (it.kind === 'reward_door' && !it.opened) {
-          var dx0 = it.x - 9;
+        if (it.kind === 'reward_door' && !it.opened && it.unlocked) {
+          var dx0 = it.x - 12;
           var dy0 = it.y - 96;
-          if (rectOverlap(p.x, p.y, p.w, p.h, dx0, dy0, 18, 96)) {
-            if (it.unlocked && isDash) {
-              it.opened = true;
-              it.used = true;
-              this._sfx('reward_door_open');
-              this._spawnSparks(it.x, it.y - 48, 16, '#ffd86b', p.facing * 120, -60);
-              this._addFloatingText(it.x, it.y - 64, 'UNLOCKED!', '#ffd86b', true);
-            } else if (p.vx > 0) {
-              p.x = dx0 - p.w - 0.01;
-              p.vx = 0;
-            } else if (p.vx < 0) {
-              p.x = dx0 + 18 + 0.01;
-              p.vx = 0;
-            }
+          if (rectOverlap(p.x, p.y, p.w, p.h, dx0, dy0, 24, 96)) {
+            it.opened = true;
+            it.used = true;
+            this._sfx('reward_door_open');
+            this._spawnSparks(it.x, it.y - 48, 16, '#ffd86b', p.facing * 120, -60);
+            this._addFloatingText(it.x, it.y - 64, 'UNLOCKED!', '#ffd86b', true);
           }
         }
       }
