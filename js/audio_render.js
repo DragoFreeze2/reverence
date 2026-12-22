@@ -723,24 +723,19 @@
   function pixSteppedLight(ctx, cx, cy, r, color, alpha) {
     var icx = Math.round(cx);
     var icy = Math.round(cy);
-    var ir = Math.max(4, Math.round(r));
-    var a = clamp(alpha || 0.22, 0.02, 0.65);
-    // 3 concentric stepped pixel-art radial light pools (Dead Cells dungeon glow)
-    var bands = [
-      { rad: ir, al: a * 0.24 },
-      { rad: Math.round(ir * 0.64), al: a * 0.42 },
-      { rad: Math.round(ir * 0.32), al: a * 0.68 }
-    ];
-    for (var b = 0; b < bands.length; b++) {
-      var br = bands[b].rad;
-      if (br < 2) continue;
-      ctx.fillStyle = hexToRgba(color, bands[b].al);
-      // Crisp 8-sided stepped pixel octagon (fast + authentic low-res banding)
-      var c1 = Math.round(br * 0.42);
-      var c2 = Math.round(br * 0.76);
-      ctx.fillRect(icx - c1, icy - br, c1 * 2 + 1, br * 2 + 1);
-      ctx.fillRect(icx - br, icy - c1, br * 2 + 1, c1 * 2 + 1);
-      ctx.fillRect(icx - c2, icy - c2, c2 * 2 + 1, c2 * 2 + 1);
+    var ir = Math.max(8, Math.round((r || 60) * 0.78));
+    // Gentle atmospheric Dead Cells glow — never blows out foreground pixel art
+    var a = clamp((alpha || 0.18) * 0.36, 0.02, 0.15);
+    if (typeof ctx.createRadialGradient === 'function') {
+      var g = ctx.createRadialGradient(icx, icy, 1, icx, icy, ir);
+      g.addColorStop(0, hexToRgba(color, a));
+      g.addColorStop(0.45, hexToRgba(color, a * 0.48));
+      g.addColorStop(1, hexToRgba(color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(icx - ir, icy - ir, ir * 2, ir * 2);
+    } else {
+      ctx.fillStyle = hexToRgba(color, a * 0.5);
+      ctx.fillRect(icx - Math.round(ir * 0.5), icy - Math.round(ir * 0.5), ir, ir);
     }
   }
 

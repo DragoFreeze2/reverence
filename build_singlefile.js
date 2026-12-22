@@ -53,6 +53,7 @@ function build() {
   // Inline image assets as base64 data URIs for zero-dependency offline play
   const imageAssets = [
     { rel: 'assets/title_bg.jpg', mime: 'image/jpeg' },
+    { rel: 'assets/logo.png', mime: 'image/png' },
     { rel: 'assets/logo.jpg', mime: 'image/jpeg' },
     { rel: 'assets/icon-512.png', mime: 'image/png' },
     { rel: 'assets/apple-touch-icon.png', mime: 'image/png' }
