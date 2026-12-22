@@ -1435,34 +1435,19 @@
       }
     }
 
-    // Flickering Pixel-Art Wall-Sconce Braziers + Warm Stepped Radial Light Pools
+    // Subtle ambient dungeon warmth (no floating mid-air procedural sconces)
     var torches = world.torches || world.braziers || world.lights;
     if (torches && torches.length) {
-      var brazierSpr = tileSet && tileSet.brazier ? tileSet.brazier[brazierFrame] : null;
       for (var ti = 0; ti < torches.length; ti++) {
         var tr = torches[ti];
         if (tr.x < camX - 120 || tr.x > camX + viewW + 120) continue;
-        var bpx = this._wx(tr.x);
-        var bpy = this._wy(tr.y);
-        if (brazierSpr) {
-          var bw = brazierSpr.width;
-          var bh = brazierSpr.height;
-          ctx.drawImage(brazierSpr, Math.round(bpx - bw * 0.5), Math.round(bpy - bh * 0.65));
-        } else {
-          ctx.fillStyle = '#252b38';
-          ctx.fillRect(bpx - 3, bpy - 1, 6, 7);
-          ctx.fillStyle = tr.color || '#ff8c38';
-          ctx.fillRect(bpx - 2, bpy - 6 - (brazierFrame % 2), 4, 5);
-          ctx.fillStyle = '#fff3b8';
-          ctx.fillRect(bpx - 1, bpy - 4, 2, 2);
-        }
-        var flk = Math.sin(t * 11 + ti * 3.1) * 6;
+        var flk = Math.sin(t * 9 + ti * 3.1) * 5;
         lights.push({
           x: tr.x,
           y: tr.y - 8,
-          r: (tr.radius || 112) + flk,
+          r: (tr.radius || 96) + flk,
           color: tr.color || accent || '#ff8833',
-          alpha: 0.28
+          alpha: 0.16
         });
       }
     }
@@ -2167,34 +2152,36 @@
       ctx.restore();
     }
 
-    // LAYER 2 & 3: Poster-Quality Nano Banana Hero Sword (or Modular Forge Blade)
-    var nanoHero = (atlas && typeof atlas.getHeroSwordCanvas === 'function' && (!bladeId || bladeId === 'longsword'))
-      ? atlas.getHeroSwordCanvas(metal) : null;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(angle);
-    if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing) {
-      ctx.globalAlpha = 0.45;
+    // LAYER 2 & 3: Poster-Quality Nano Banana Hero Sword (hidden once SHATTERED so shards & ribbon take over)
+    if (p.state !== 'SHATTERED') {
+      var nanoHero = (atlas && typeof atlas.getHeroSwordCanvas === 'function' && (!bladeId || bladeId === 'longsword'))
+        ? atlas.getHeroSwordCanvas(metal) : null;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(angle);
+      if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing) {
+        ctx.globalAlpha = 0.45;
+      }
+      if (nanoHero) {
+        var nh = Math.round(46 * this._zoom);
+        var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
+        ctx.drawImage(nanoHero, -Math.round(nw * 0.5), -Math.round(nh * 0.56), nw, nh);
+      } else if (swordSpr) {
+        var sw = Math.round(swordSpr.width * this._zoom);
+        var sh = Math.round(swordSpr.height * this._zoom);
+        ctx.drawImage(swordSpr, -Math.round(pivot.x * this._zoom), -Math.round(pivot.y * this._zoom), sw, sh);
+      } else {
+        ctx.fillStyle = metal.base;
+        ctx.fillRect(-3, -24, 6, 30);
+        ctx.fillStyle = '#c8a85c';
+        ctx.fillRect(-8, 4, 16, 3);
+        ctx.fillStyle = '#3a2a24';
+        ctx.fillRect(-2, 7, 4, 9);
+      }
+      ctx.restore();
     }
-    if (nanoHero) {
-      var nh = Math.round(46 * this._zoom);
-      var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
-      ctx.drawImage(nanoHero, -Math.round(nw * 0.5), -Math.round(nh * 0.56), nw, nh);
-    } else if (swordSpr) {
-      var sw = Math.round(swordSpr.width * this._zoom);
-      var sh = Math.round(swordSpr.height * this._zoom);
-      ctx.drawImage(swordSpr, -Math.round(pivot.x * this._zoom), -Math.round(pivot.y * this._zoom), sw, sh);
-    } else {
-      ctx.fillStyle = metal.base;
-      ctx.fillRect(-3, -24, 6, 30);
-      ctx.fillStyle = '#c8a85c';
-      ctx.fillRect(-8, 4, 16, 3);
-      ctx.fillStyle = '#3a2a24';
-      ctx.fillRect(-2, 7, 4, 9);
-    }
-    ctx.restore();
 
-    // LAYER 4 (front): Perfect-Phase Pixel Ring, Parry Crescent & Orbiting Relics
+    // LAYER 4 (front): Perfect-Phase Pixel Ring & Parry Crescent (clean — no floating pixel dot clutter)
     if (p.perfectPhaseTimer > 0) {
       var pr = Math.round(14 + (1 - clamp(p.perfectPhaseTimer, 0, 1)) * 18);
       pixCircleRing(ctx, px, py, pr, '#ffe585', 2);
@@ -2205,51 +2192,7 @@
       pixArc(ctx, px + dir * 11, py, 14, -Math.PI * 0.38, Math.PI * 0.38, '#ffffff', 1, dir < 0);
     }
 
-    // Orbiting Recruited Secondary Relic (crisp pixel-art icon behind pommel)
-    if (p.secondary || p.secondaryRelic) {
-      var sec = p.secondary || p.secondaryRelic;
-      var sx = px - dir * 16 + Math.round(Math.cos(t * 3) * 2);
-      var sy = py - 7 + Math.round(Math.sin(t * 3.8) * 3);
-      var skind = (sec.kind || sec.id || 'shield').toLowerCase();
-      ctx.fillStyle = OUTLINE_COL;
-      ctx.fillRect(sx - 4, sy - 5, 9, 10);
-      if (skind.indexOf('shield') !== -1 || skind.indexOf('buckler') !== -1) {
-        ctx.fillStyle = '#5ab8eb';
-        ctx.fillRect(sx - 3, sy - 4, 7, 6);
-        ctx.fillRect(sx - 2, sy + 2, 5, 2);
-        ctx.fillRect(sx - 1, sy + 4, 3, 1);
-        ctx.fillStyle = '#e8faff';
-        ctx.fillRect(sx - 2, sy - 3, 2, 3);
-      } else if (skind.indexOf('hammer') !== -1 || skind === 'heavy') {
-        ctx.fillStyle = '#9aa8bd';
-        ctx.fillRect(sx - 4, sy - 4, 9, 4);
-        ctx.fillStyle = '#70543c';
-        ctx.fillRect(sx - 1, sy, 3, 5);
-      } else {
-        ctx.fillStyle = '#8ad4ff';
-        ctx.fillRect(sx - 1, sy - 4, 3, 9);
-        ctx.fillRect(sx - 3, sy - 1, 7, 3);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(sx, sy - 1, 1, 3);
-      }
-    }
-
-    // Orbiting Skill Sigil Pixel Pips
-    var skills = p.skills;
-    if (skills && skills.length) {
-      for (var sk = 0; sk < Math.min(2, skills.length); sk++) {
-        if (!skills[sk]) continue;
-        var sang = t * 2.2 + sk * Math.PI;
-        var kx = px - dir * 11 + Math.round(Math.cos(sang) * 7);
-        var ky = py + 8 + Math.round(Math.sin(sang) * 3);
-        ctx.fillStyle = OUTLINE_COL;
-        ctx.fillRect(kx - 2, ky - 2, 5, 5);
-        ctx.fillStyle = sk === 0 ? '#ffb84d' : '#a878ff';
-        ctx.fillRect(kx - 1, ky - 1, 3, 3);
-      }
-    }
-
-    lights.push({ x: cx, y: cy, r: 120, color: trail.mid || '#c6d8ee', alpha: 0.24 });
+    lights.push({ x: cx, y: cy, r: 90, color: trail.mid || '#c6d8ee', alpha: 0.14 });
   };
 
   /* --------------------------------------------------------------------------

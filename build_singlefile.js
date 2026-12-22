@@ -87,6 +87,7 @@ function build() {
     'assets/sprites/monument.png',
     'assets/sprites/oath_shrine.png',
     'assets/sprites/reforge_anvil.png',
+    'assets/sprites/grand_forge.png',
     'assets/sprites/biome_exit.png'
   ];
   const inlineAssets = {};

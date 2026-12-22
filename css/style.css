@@ -1253,6 +1253,58 @@ html, body {
   letter-spacing: 0.03em;
 }
 
+.card-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rank-pips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.rank-pip {
+  width: 8px;
+  height: 8px;
+  border: 1px solid rgba(214, 226, 248, 0.45);
+  background: rgba(10, 14, 22, 0.7);
+}
+
+.rank-pip.filled {
+  background: #edf3ff;
+  border-color: #fff;
+}
+
+.dc-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.dc-stat-tile {
+  background: var(--bg-card);
+  border: 1px solid var(--iron-border);
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.dc-stat-num {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.dc-stat-lbl {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
 .card-desc {
   font-size: 12px;
   line-height: 1.4;

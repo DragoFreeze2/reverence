@@ -1610,8 +1610,8 @@
       const carried = (state && state.player && state.player.emberShards) || 0;
       const totalShards = this.meta.emberShards + carried;
 
-      this.dom.modalTitle.textContent = 'The Grand Forge';
-      this.dom.modalSubtitle.textContent = `Available Ember Shards: ${totalShards} (${carried} carried + ${this.meta.emberShards} banked)`;
+      this.dom.modalTitle.textContent = 'GRAND FORGE';
+      this.dom.modalSubtitle.textContent = `${totalShards} SHARDS`;
 
       const spendShards = (cost) => {
         if (totalShards < cost) return { ok: false, spentRun: 0 };
@@ -1626,16 +1626,14 @@
         return { ok: true, spentRun };
       };
 
-      // Bank carried shards button if carrying any
+      // Sleek 1-line Bank button (no paragraph!)
       if (carried > 0) {
-        const bankBanner = document.createElement('div');
-        bankBanner.className = 'forge-card selected';
-        bankBanner.style.marginBottom = '12px';
-        bankBanner.innerHTML = `<div class="card-title">Bank ${carried} Carried Ember Shards</div><div class="card-desc">Unbanked shards are lost if your blade falls. Deposit them safely into the Grand Forge.</div>`;
         const bankBtn = document.createElement('button');
         bankBtn.type = 'button';
         bankBtn.className = 'btn-forge btn-gold btn-sm';
-        bankBtn.textContent = `Bank ${carried} Ember Shards`;
+        bankBtn.style.width = '100%';
+        bankBtn.style.marginBottom = '10px';
+        bankBtn.textContent = `BANK +${carried} SHARDS`;
         bankBtn.addEventListener('click', () => {
           const toBank = state.player.emberShards;
           this.meta.emberShards += toBank;
@@ -1643,30 +1641,33 @@
           this._commitChoice('grand_forge', { action: 'bank', spentRunShards: toBank, meta: this._toEngineMeta() }, false);
           this._renderGrandForgeModal(payload);
         });
-        bankBanner.appendChild(bankBtn);
-        this.dom.modalBody.appendChild(bankBanner);
+        this.dom.modalBody.appendChild(bankBtn);
       }
 
       const grid = document.createElement('div');
       grid.className = 'card-grid';
 
-      // Permanent Meta Upgrades
+      // Permanent Meta Upgrades — crisp Rank Pips + 1-line stat
       (D.META_UPGRADES || []).forEach((up) => {
         const lvl = this.meta.metaUpgrades[up.id] || 0;
         const maxed = lvl >= up.maxLevel;
         const cost = maxed ? 0 : up.costs[lvl];
+        const pips = Array.from({ length: up.maxLevel }, (_, i) =>
+          `<span class="rank-pip ${i < lvl ? 'filled' : ''}"></span>`
+        ).join('');
 
         const card = document.createElement('div');
         card.className = `forge-card ${maxed ? 'equipped' : ''}`;
         card.innerHTML = `
-          <div class="card-title">${up.name} (Rank ${lvl}/${up.maxLevel})</div>
-          <div class="card-desc">${up.desc}</div>
-          <div class="card-stat">${maxed ? 'MASTERED' : `Next Rank: ${cost} Ember Shards`}</div>
+          <div class="card-head-row">
+            <div class="card-title">${up.name}</div>
+            <div class="rank-pips">${pips}</div>
+          </div>
         `;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `btn-forge btn-sm ${maxed ? 'btn-ghost' : 'btn-gold'}`;
-        btn.textContent = maxed ? 'Maxed' : `Forge (${cost})`;
+        btn.textContent = maxed ? 'MAX' : `FORGE • ${cost}`;
         btn.disabled = maxed || totalShards < cost;
         btn.addEventListener('click', () => {
           const res = spendShards(cost);
@@ -1680,28 +1681,27 @@
         grid.appendChild(card);
       });
 
-      // Unlockable Stances / Relics / Skills
+      // Unlockable Stances / Relics / Skills — compact cards
       const unlockGroups = [
-        { list: D.STANCES || [], unlocked: this.meta.unlockedStances, tag: 'Stance' },
-        { list: D.SECONDARY_RELICS || [], unlocked: this.meta.unlockedRelics, tag: 'Relic' },
-        { list: D.SKILLS || [], unlocked: this.meta.unlockedSkills, tag: 'Skill' }
+        { list: D.STANCES || [], unlocked: this.meta.unlockedStances, tag: 'STANCE' },
+        { list: D.SECONDARY_RELICS || [], unlocked: this.meta.unlockedRelics, tag: 'RELIC' },
+        { list: D.SKILLS || [], unlocked: this.meta.unlockedSkills, tag: 'SKILL' }
       ];
 
       unlockGroups.forEach((grp) => {
         grp.list.forEach((it) => {
           if (!it.unlockCost || grp.unlocked.includes(it.id)) return;
+          const v = (it.virtues && it.virtues[0]) || '';
           const card = document.createElement('div');
-          card.className = 'forge-card';
+          card.className = `forge-card ${v ? 'card-' + v : ''}`;
           card.innerHTML = `
-            <div class="card-stat">UNLOCK ${grp.tag.toUpperCase()}</div>
+            <div class="card-stat">${grp.tag}</div>
             <div class="card-title">${it.name}</div>
-            <div class="card-desc">${it.critDesc || it.desc || ''}</div>
-            <div class="card-stat">Cost: ${it.unlockCost} Ember Shards</div>
           `;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'btn-forge btn-primary btn-sm';
-          btn.textContent = `Unlock (${it.unlockCost})`;
+          btn.textContent = `UNLOCK • ${it.unlockCost}`;
           btn.disabled = totalShards < it.unlockCost;
           btn.addEventListener('click', () => {
             const res = spendShards(it.unlockCost);
@@ -1831,10 +1831,10 @@
       const nextIds = (payload && Array.isArray(payload.nextBiomes)) ? payload.nextBiomes : [];
       const bossId = payload && payload.bossId;
 
-      this.dom.modalTitle.textContent = 'Transition Sanctum & Citadel Gate';
-      this.dom.modalSubtitle.textContent = 'Prepare your blade at the transition stations, then choose your route.';
+      this.dom.modalTitle.textContent = 'PASSAGE';
+      this.dom.modalSubtitle.textContent = '';
 
-      // Quick transition service bar
+      // Compact station tabs
       const services = document.createElement('div');
       services.className = 'tab-row';
       const mkSvc = (label, modalType) => {
@@ -1848,9 +1848,9 @@
         });
         services.appendChild(b);
       };
-      mkSvc('Grand Forge (Spend Shards)', 'grand_forge');
-      mkSvc('Oath Stone (Perks)', 'oath_stone');
-      mkSvc('Reforge Anvil (Affixes)', 'reforge_anvil');
+      mkSvc('FORGE', 'grand_forge');
+      mkSvc('PERKS', 'oath_stone');
+      mkSvc('REFORGE', 'reforge_anvil');
       this.dom.modalBody.appendChild(services);
 
       const grid = document.createElement('div');
@@ -1859,16 +1859,15 @@
       if (bossId && D.BOSSES && D.BOSSES[bossId]) {
         const boss = D.BOSSES[bossId];
         const card = document.createElement('div');
-        card.className = 'forge-card selected';
+        card.className = 'forge-card card-temper';
         card.innerHTML = `
-          <div class="card-stat">TITAN BOSS ARENA</div>
+          <div class="card-stat">BOSS</div>
           <div class="card-title">${boss.name}</div>
-          <div class="card-desc">${boss.subtitle || 'Face the Citadel guardian.'}</div>
         `;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-forge btn-danger btn-sm';
-        btn.textContent = `Challenge ${boss.name}`;
+        btn.textContent = 'FIGHT';
         btn.addEventListener('click', () => {
           this.sound.play('boss_bell');
           this._commitChoice('biome_exit', { biomeId: `boss_${bossId}`, bossId });
@@ -1885,7 +1884,6 @@
               name: opt.name || b.name || opt.id,
               tier: opt.tier != null ? opt.tier : (b.tier || 1),
               hasWater: !!b.hasWater,
-              roomCount: b.roomCount || 6,
               sealRequired: opt.sealRequired != null ? opt.sealRequired : (b.sealRequired || 0),
               locked: opt.locked != null ? !!opt.locked : ((b.sealRequired || 0) > this.meta.activeSealTier)
             };
@@ -1898,7 +1896,6 @@
               name: b.name,
               tier: b.tier || 1,
               hasWater: !!b.hasWater,
-              roomCount: b.roomCount || 6,
               sealRequired: b.sealRequired || 0,
               locked: (b.sealRequired || 0) > this.meta.activeSealTier
             };
@@ -1908,14 +1905,13 @@
         const card = document.createElement('div');
         card.className = 'forge-card';
         card.innerHTML = `
-          <div class="card-stat">TIER ${b.tier} ${b.hasWater ? '• WET / VOLTAIC' : ''}</div>
+          <div class="card-stat">TIER ${b.tier}${b.hasWater ? ' • VOLTAIC' : ''}</div>
           <div class="card-title">${b.name}</div>
-          <div class="card-desc">${b.locked ? `Requires Seal Tier ${b.sealRequired}S` : `${b.roomCount} Chambers • Proceed deeper into the Citadel.`}</div>
         `;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-forge btn-gold btn-sm';
-        btn.textContent = b.locked ? `Locked (${b.sealRequired}S)` : `Enter ${b.name}`;
+        btn.textContent = b.locked ? `LOCKED (${b.sealRequired}S)` : 'ENTER';
         btn.disabled = b.locked;
         btn.addEventListener('click', () => {
           this.sound.play('ui_tap');
@@ -1926,7 +1922,7 @@
       });
 
       this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Stay in Chamber', 'btn-ghost', () => this.closeModal());
+      this._addFooterBtn('BACK', 'btn-ghost', () => this.closeModal());
     }
 
     // 8. Seal Tier Pedestal Modal (0S - 5S)
@@ -2165,7 +2161,7 @@
       }
     }
 
-    // 11. Run End / Victory Summary Modal
+    // 11. Run End / Victory Summary Modal (Minimal Dead Cells Stat Tiles)
     _renderSummaryModal(type, payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -2173,31 +2169,37 @@
       const isWin = type === 'victory';
       const biomeLabel = (payload && (payload.biome || payload.biomeName)) || 'Iron Citadel';
       const kills = (payload && ((payload.stats && payload.stats.kills) || payload.kills)) || 0;
-      const shardsLine = isWin
-        ? `Ember Shards Banked: +${(payload && payload.shardsBanked) || 0} &bull; Banked Total: ${this.meta.emberShards}`
-        : `Ember Shards Lost: ${(payload && payload.lostShards) || 0} &bull; Banked Total: ${this.meta.emberShards}`;
+      const shardsVal = isWin
+        ? `+${(payload && payload.shardsBanked) || 0}`
+        : `-${(payload && payload.lostShards) || 0}`;
 
-      this.dom.modalTitle.textContent = isWin ? 'Sovereign Seal Shattered' : 'Blade Shattered';
-      this.dom.modalSubtitle.textContent = isWin
-        ? 'The oath endures across the Citadel.'
-        : 'The tattered ribbon returns to the Monument Grounds.';
+      this.dom.modalTitle.textContent = isWin ? 'SEAL SHATTERED' : 'BLADE SHATTERED';
+      this.dom.modalSubtitle.textContent = biomeLabel.toUpperCase();
 
-      const card = document.createElement('div');
-      card.className = 'forge-card selected';
-      card.innerHTML = `
-        <div class="card-title">${biomeLabel}</div>
-        <div class="card-stat">Seal Tier: ${(payload && payload.sealTier) || 0}S</div>
-        <div class="card-stat">Constructs Shattered: ${kills}</div>
-        <div class="card-stat">${shardsLine}</div>
-        ${payload && payload.unlockedSeal ? `<div class="card-desc" style="color:var(--gold-hi)">New Seal Tier Unlocked: ${payload.unlockedSeal}S!</div>` : ''}
+      const statsGrid = document.createElement('div');
+      statsGrid.className = 'dc-stat-grid';
+      statsGrid.innerHTML = `
+        <div class="dc-stat-tile"><div class="dc-stat-num">${kills}</div><div class="dc-stat-lbl">KILLS</div></div>
+        <div class="dc-stat-tile"><div class="dc-stat-num" style="color:${isWin ? '#5ef5ae' : '#ff5c72'}">${shardsVal}</div><div class="dc-stat-lbl">SHARDS</div></div>
+        <div class="dc-stat-tile"><div class="dc-stat-num">${(payload && payload.sealTier) || 0}S</div><div class="dc-stat-lbl">SEAL</div></div>
       `;
-      this.dom.modalBody.appendChild(card);
+      this.dom.modalBody.appendChild(statsGrid);
 
-      this._addFooterBtn('Return to Monument Grounds', 'btn-gold', () => {
+      if (payload && payload.unlockedSeal) {
+        const badge = document.createElement('div');
+        badge.className = 'card-stat';
+        badge.style.textAlign = 'center';
+        badge.style.marginTop = '10px';
+        badge.style.color = '#ffe066';
+        badge.textContent = `SEAL ${payload.unlockedSeal}S UNLOCKED`;
+        this.dom.modalBody.appendChild(badge);
+      }
+
+      this._addFooterBtn('RETRY', 'btn-primary', () => {
         this.closeModal(true);
         this.enterMonumentHub();
       });
-      this._addFooterBtn('Title Screen', 'btn-ghost', () => this.returnToTitle());
+      this._addFooterBtn('TITLE', 'btn-ghost', () => this.returnToTitle());
     }
   }
 

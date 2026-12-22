@@ -1986,6 +1986,7 @@
     monument: 'assets/sprites/monument.png',
     oath_shrine: 'assets/sprites/oath_shrine.png',
     reforge_anvil: 'assets/sprites/reforge_anvil.png',
+    grand_forge: 'assets/sprites/grand_forge.png',
     biome_exit: 'assets/sprites/biome_exit.png',
     dungeon_bg: 'assets/dungeon_bg.jpg'
   };

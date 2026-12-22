@@ -1624,7 +1624,16 @@
     if (this.impactFrameTimer > 0) {
       this.impactFrameTimer = Math.max(0, this.impactFrameTimer - clampedDt);
     }
-    if (this.camera && this.camera.zoom !== 1.0) {
+    if (this.deathSeqTimer > 0) {
+      this.deathSeqTimer = Math.max(0, this.deathSeqTimer - clampedDt);
+      if (this.deathSeqTimer <= 0 && this.pendingRunEnd) {
+        var payload = this.pendingRunEnd;
+        this.pendingRunEnd = null;
+        this.modalOpen = true;
+        this._emit('run_end', payload);
+      }
+    }
+    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0)) {
       this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.0, Math.min(1, clampedDt * 14));
       if (Math.abs(this.camera.zoom - 1.0) < 0.002) this.camera.zoom = 1.0;
     }
@@ -3144,17 +3153,36 @@
         return true;
       }
 
-      // Shattered — Run Ends (unbanked Ember Shards lost!)
+      // Dramatic Dead Cells Sword-Shatter Death Animation (1.45s slow-mo + blade shards + bell toll!)
+      if (p.state === 'SHATTERED') return true;
       p.hp = 0;
       p.state = 'SHATTERED';
+      p.vx = 0;
+      p.vy = -40;
+      this.deathSeqTimer = 1.45;
+      this.slowMoTimer = 1.35;
+      this.hitstopTimer = 0.11;
+      this.impactFrameTimer = 0.085;
+      this.screenShake = 15;
+      this.hitFlash = 0.65;
+      if (this.camera) this.camera.zoom = 1.22;
+      this._sfx('shatter', { pitch: 0.68 });
+      this._sfx('boss_bell', { pitch: 0.85 });
       this._sfx('death');
-      this.modalOpen = true;
-      this._emit('run_end', {
+      var dcx = p.x + p.w * 0.5;
+      var dcy = p.y + p.h * 0.5;
+      this._spawnSparks(dcx, dcy, 24, '#e6f0ff', 0, -140);
+      this._spawnSparks(dcx, dcy, 16, '#e03545', 0, -90);
+      this.slashArcs.push({
+        x: dcx, y: dcy, radius: 74, startAngle: 0, endAngle: Math.PI * 2,
+        color: '#ff3b52', life: 0.42, maxLife: 0.42, crit: true
+      });
+      this.pendingRunEnd = {
         biome: this.biome ? this.biome.name : 'Citadel',
         sealTier: this.sealTier,
         lostShards: p.emberShards,
         stats: Object.assign({}, this.runStats)
-      });
+      };
     }
     return true;
   };
