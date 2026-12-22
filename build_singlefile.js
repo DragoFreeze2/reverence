@@ -49,6 +49,21 @@ function build() {
     html = html.replace(scriptRe, () => `<script>\n${code}\n</script>`);
   }
 
+  // Inline image assets as base64 data URIs for zero-dependency offline play
+  const imageAssets = [
+    { rel: 'assets/logo.jpg', mime: 'image/jpeg' },
+    { rel: 'assets/icon-512.png', mime: 'image/png' },
+    { rel: 'assets/apple-touch-icon.png', mime: 'image/png' }
+  ];
+  for (const img of imageAssets) {
+    const full = path.join(ROOT, img.rel);
+    if (fs.existsSync(full)) {
+      const b64 = fs.readFileSync(full).toString('base64');
+      const dataUri = `data:${img.mime};base64,${b64}`;
+      html = html.split(img.rel).join(dataUri);
+    }
+  }
+
   // Write both output targets
   for (const outPath of [DIST_OUT, ARTIFACT_OUT]) {
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
