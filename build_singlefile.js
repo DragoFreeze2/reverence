@@ -26,6 +26,7 @@ function build() {
 
   const scripts = [
     'js/data.js',
+    'js/pixel_sprites.js',
     'js/audio_render.js',
     'js/world_combat.js',
     'js/main.js'

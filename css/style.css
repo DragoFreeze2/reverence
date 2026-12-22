@@ -104,6 +104,8 @@ html, body {
   width: 100%;
   height: 100%;
   touch-action: none;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -166,9 +168,14 @@ html, body {
   position: relative;
   flex: 1;
   height: 18px;
-  background: rgba(8, 10, 14, 0.88);
-  border: 1.5px solid rgba(215, 226, 245, 0.48);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+  background: rgba(8, 10, 14, 0.92);
+  border: 2px solid #06080d;
+  outline: 1px solid rgba(214, 226, 248, 0.56);
+  box-shadow:
+    inset 1px 1px 0 rgba(237, 243, 255, 0.34),
+    inset -1px -1px 0 rgba(4, 6, 10, 0.9),
+    0 2px 0 rgba(4, 6, 10, 0.85),
+    0 3px 10px rgba(0, 0, 0, 0.65);
   overflow: hidden;
 }
 
@@ -389,8 +396,13 @@ html, body {
 
 .boss-bar-track {
   height: 10px;
-  background: rgba(8, 10, 14, 0.85);
-  border: 1.5px solid rgba(220, 230, 248, 0.55);
+  background: rgba(8, 10, 14, 0.92);
+  border: 2px solid #06080d;
+  outline: 1px solid rgba(220, 230, 248, 0.62);
+  box-shadow:
+    inset 1px 1px 0 rgba(237, 243, 255, 0.3),
+    inset -1px -1px 0 rgba(4, 6, 10, 0.9),
+    0 2px 0 rgba(4, 6, 10, 0.85);
   overflow: hidden;
 }
 
@@ -452,6 +464,10 @@ html, body {
   height: 36px;
   background: rgba(6, 9, 14, 0.56);
   border: 1px solid rgba(214, 226, 248, 0.22);
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .progress-text {
@@ -1091,8 +1107,13 @@ html, body {
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, #141926 0%, #0c0f18 100%);
-  border: 1px solid rgba(214, 226, 248, 0.36);
-  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.88);
+  border: 2px solid #07090f;
+  outline: 1px solid rgba(214, 226, 248, 0.44);
+  box-shadow:
+    inset 1px 1px 0 rgba(237, 243, 255, 0.24),
+    inset -1px -1px 0 rgba(6, 8, 14, 0.92),
+    0 0 0 3px rgba(8, 10, 15, 0.85),
+    0 22px 64px rgba(0, 0, 0, 0.88);
   overflow: hidden;
 }
 
@@ -1164,8 +1185,14 @@ html, body {
 
 .forge-card {
   background: var(--bg-card);
-  border: 1px solid var(--iron-border);
+  border: 2px solid #080a0f;
   border-top: 2px solid var(--steel-dim);
+  outline: 1px solid var(--iron-border);
+  outline-offset: -1px;
+  box-shadow:
+    inset 1px 1px 0 rgba(237, 243, 255, 0.14),
+    inset -1px -1px 0 rgba(5, 7, 12, 0.88),
+    0 2px 0 rgba(5, 7, 12, 0.72);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -1175,12 +1202,16 @@ html, body {
 .forge-card.selected, .forge-card.equipped {
   border-color: #edf3ff;
   border-top-color: #fff;
-  box-shadow: 0 0 10px rgba(220, 232, 255, 0.16);
+  outline-color: rgba(237, 243, 255, 0.72);
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.34),
+    inset -1px -1px 0 rgba(8, 12, 20, 0.85),
+    0 0 10px rgba(220, 232, 255, 0.18);
 }
 
-.forge-card.card-temper { border-top-color: var(--temper); border-color: rgba(224, 60, 69, 0.45); }
-.forge-card.card-acuity { border-top-color: var(--acuity); border-color: rgba(155, 89, 232, 0.45); }
-.forge-card.card-bastion { border-top-color: var(--bastion); border-color: rgba(46, 194, 126, 0.45); }
+.forge-card.card-temper { border-color: rgba(224, 60, 69, 0.48); border-top-color: var(--temper); outline-color: rgba(224, 60, 69, 0.55); }
+.forge-card.card-acuity { border-color: rgba(155, 89, 232, 0.48); border-top-color: var(--acuity); outline-color: rgba(155, 89, 232, 0.55); }
+.forge-card.card-bastion { border-color: rgba(46, 194, 126, 0.48); border-top-color: var(--bastion); outline-color: rgba(46, 194, 126, 0.55); }
 
 .card-title {
   font-size: 14px;
@@ -1235,6 +1266,10 @@ html, body {
   max-width: 320px;
   height: 140px;
   display: block;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 .tab-row {
