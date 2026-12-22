@@ -2710,7 +2710,8 @@ body.death-blackout #interact-banner {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  padding-bottom: calc(28px + var(--safe-bottom));
   pointer-events: none;
   background: transparent;
   overflow: hidden;
@@ -2724,15 +2725,14 @@ body.death-blackout #interact-banner {
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
-  height: 150px;
-  transform: translateY(-56%);
+  bottom: calc(16px + var(--safe-bottom));
+  height: 126px;
   background: linear-gradient(
     180deg,
     rgba(0, 0, 0, 0) 0%,
-    rgba(18, 2, 5, 0.72) 26%,
-    rgba(28, 3, 7, 0.86) 50%,
-    rgba(18, 2, 5, 0.72) 74%,
+    rgba(32, 3, 8, 0.38) 38%,
+    rgba(42, 4, 10, 0.48) 54%,
+    rgba(24, 2, 6, 0.30) 78%,
     rgba(0, 0, 0, 0) 100%
   );
   opacity: 0;
@@ -2751,7 +2751,6 @@ body.death-blackout #interact-banner {
   justify-content: center;
   text-align: center;
   padding: 0 20px;
-  transform: translateY(-8%);
 }
 
 .souls-headline {
@@ -2926,6 +2925,154 @@ body.death-blackout #interact-banner {
     font-size: 11px;
   }
 }
+
+/* ==========================================================================
+   INTERACTIVE TOUCH CONTROLS LAYOUT EDITOR (DRAG TO MOVE + PER-BUTTON RESIZE)
+   ========================================================================== */
+.layout-editor-bar {
+  position: absolute;
+  top: calc(10px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: rgba(10, 14, 24, 0.92);
+  border: 1.5px solid rgba(242, 206, 118, 0.55);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  pointer-events: auto;
+  max-width: 96vw;
+  flex-wrap: nowrap;
+}
+
+.layout-editor-bar.hidden {
+  display: none;
+}
+
+.le-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffe28a;
+  min-width: 78px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.le-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.le-lbl,
+.le-val {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  color: #d6e4ff;
+  white-space: nowrap;
+}
+
+.le-val {
+  min-width: 34px;
+  text-align: right;
+  color: #ffffff;
+}
+
+#le-size-slider {
+  width: 96px;
+  accent-color: #f2c864;
+}
+
+.le-btn {
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  border-radius: 6px;
+  border: 1.5px solid rgba(210, 224, 248, 0.4);
+  background: rgba(24, 30, 44, 0.92);
+  color: #edf3ff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.le-btn-danger {
+  border-color: rgba(235, 72, 84, 0.65);
+  color: #ffb8be;
+}
+
+.le-btn-done {
+  border-color: #f2c864;
+  background: rgba(66, 50, 18, 0.92);
+  color: #fff6d2;
+}
+
+/* While editing controls, show ALL touch controls & dim non-control UI */
+body.layout-editing #hud-layer {
+  display: block !important;
+}
+
+body.layout-editing .hud-top-bar,
+body.layout-editing .dc-compare-tray,
+body.layout-editing .interact-banner {
+  opacity: 0.18 !important;
+  pointer-events: none !important;
+}
+
+body.layout-editing #touch-controls {
+  display: block !important;
+  opacity: 1 !important;
+  z-index: 55 !important;
+  background: rgba(4, 7, 14, 0.45);
+  pointer-events: auto;
+}
+
+body.layout-editing #tbtn-interact {
+  display: flex !important;
+}
+
+body.layout-editing .dc-btn,
+body.layout-editing .vstick-zone {
+  outline: 1.5px dashed rgba(255, 255, 255, 0.45);
+  outline-offset: 3px;
+  opacity: 1 !important;
+  cursor: grab;
+}
+
+body.layout-editing .le-selected {
+  outline: 2.5px solid #ffe066 !important;
+  outline-offset: 4px !important;
+  box-shadow: 0 0 20px rgba(255, 224, 102, 0.65) !important;
+}
+
+/* Custom-positioned controls bypass wrapper flex/transform cleanly */
+.touch-left.has-custom-layout,
+.touch-right.has-custom-layout {
+  position: absolute !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  transform: none !important;
+  pointer-events: none !important;
+}
+
+.le-custom-pos {
+  position: absolute !important;
+  right: auto !important;
+  bottom: auto !important;
+  margin: 0 !important;
+  transform-origin: center center !important;
+}
+
 
 
 </style>
@@ -3251,6 +3398,18 @@ body.death-blackout #interact-banner {
           <button id="btn-souls-quit" class="souls-btn" type="button">QUIT</button>
         </div>
       </div>
+    </div>
+
+    <!-- Interactive Touch Controls Layout Editor Bar (Drag to move, slider to resize each button) -->
+    <div id="layout-editor-bar" class="layout-editor-bar hidden" role="region" aria-label="Edit Touch Controls">
+      <span id="le-selected-name" class="le-name">TAP A BUTTON</span>
+      <label class="le-slider-wrap">
+        <span class="le-lbl">SIZE</span>
+        <input id="le-size-slider" type="range" min="0.6" max="1.6" step="0.05" value="1">
+        <span id="le-size-val" class="le-val">100%</span>
+      </label>
+      <button id="le-reset-btn" class="le-btn le-btn-danger" type="button">RESET</button>
+      <button id="le-done-btn" class="le-btn le-btn-done" type="button">DONE</button>
     </div>
   </div>
 
@@ -11434,6 +11593,9 @@ body.death-blackout #interact-banner {
     if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing && !pFlash && p.state !== 'SHATTERED') {
       ctx.globalAlpha = 0.45;
     }
+    if (p.state === 'SHATTERED' && 'filter' in ctx) {
+      ctx.filter = 'brightness(1.48) contrast(1.12)';
+    }
       if (nanoHero) {
         var nh = Math.round(50 * this._zoom);
         var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
@@ -11454,6 +11616,9 @@ body.death-blackout #interact-banner {
         ctx.fillStyle = '#3a2a24';
         ctx.fillRect(-2, 7, 4, 9);
       }
+    if (p.state === 'SHATTERED' && 'filter' in ctx) {
+      ctx.filter = 'none';
+    }
       // Subtle animated steel edge glint sweeping up the blade every ~2.4s
       var sheenCycle = (t % 2.4);
       if (!pFlash && sheenCycle < 0.28) {
@@ -14177,6 +14342,9 @@ body.death-blackout #interact-banner {
       if (this.player.state === 'SHATTERED') {
         this.time += clampedDt;
         this._updatePlayer(clampedDt * 0.52, {});
+        if (this.camera) {
+          this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.58, Math.min(1, clampedDt * 2.4));
+        }
         this._updateCamera(clampedDt);
       }
       this._capturePrevInput(inp);
@@ -14199,6 +14367,9 @@ body.death-blackout #interact-banner {
     }
     if (this.deathSeqTimer > 0) {
       this.deathSeqTimer = Math.max(0, this.deathSeqTimer - clampedDt);
+      if (this.camera) {
+        this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.58, Math.min(1, clampedDt * 2.4));
+      }
       if (this.deathSeqTimer <= 0 && this.pendingRunEnd) {
         var payload = this.pendingRunEnd;
         this.pendingRunEnd = null;
@@ -18476,6 +18647,15 @@ body.death-blackout #interact-banner {
   GameEngine.prototype._updateCamera = function (dt) {
     var p = this.player;
     var w = this.world;
+    if (p.state === 'SHATTERED') {
+      var dtx = p.x + p.w * 0.5 - this.camera.w * 0.5;
+      var dty = p.y + p.h * 0.5 - this.camera.h * 0.34;
+      this.camera.tx = dtx;
+      this.camera.ty = dty;
+      this.camera.x = lerp(this.camera.x, dtx, Math.min(1, dt * 6.5));
+      this.camera.y = lerp(this.camera.y, dty, Math.min(1, dt * 6.5));
+      return;
+    }
     var lookAhead = p.facing * 82;
     this.camera.kickX = lerp(this.camera.kickX || 0, 0, Math.min(1, dt * 15));
     this.camera.kickY = lerp(this.camera.kickY || 0, 0, Math.min(1, dt * 15));
@@ -18961,7 +19141,16 @@ body.death-blackout #interact-banner {
         soulsDeathOverlay: $('souls-death-overlay'),
         btnSoulsRestart: $('btn-souls-restart'),
         btnSoulsGitGud: $('btn-souls-gitgud'),
-        btnSoulsQuit: $('btn-souls-quit')
+        btnSoulsQuit: $('btn-souls-quit'),
+
+        touchLeft: $('touch-left'),
+        touchRight: $('touch-right'),
+        layoutEditorBar: $('layout-editor-bar'),
+        leSelectedName: $('le-selected-name'),
+        leSizeSlider: $('le-size-slider'),
+        leSizeVal: $('le-size-val'),
+        leResetBtn: $('le-reset-btn'),
+        leDoneBtn: $('le-done-btn')
       };
     }
 
@@ -19007,6 +19196,7 @@ body.death-blackout #interact-banner {
           this.returnToTitle();
         });
       }
+      this._initLayoutEditor();
     }
 
     _unlockAudio() {
@@ -19406,6 +19596,192 @@ body.death-blackout #interact-banner {
       this.dom.btnAutohit.setAttribute('aria-pressed', String(!!s.autoHit));
 
       this._updateTouchVisibility();
+      this._applyCustomLayout();
+    }
+
+    _getEditableControls() {
+      return [
+        { key: 'vstick', el: this.dom.vstickZone, label: 'STICK' },
+        { key: 'flask', el: this.dom.tbtnFlask, label: 'FLASK' },
+        { key: 'primary', el: this.dom.tbtnPrimary, label: 'PRIMARY' },
+        { key: 'secondary', el: this.dom.tbtnSecondary, label: 'SECONDARY' },
+        { key: 'skill1', el: this.dom.tbtnSkill1, label: 'SKILL 1' },
+        { key: 'skill2', el: this.dom.tbtnSkill2, label: 'SKILL 2' },
+        { key: 'dash', el: this.dom.tbtnDash, label: 'DODGE' },
+        { key: 'jump', el: this.dom.tbtnJump, label: 'JUMP' },
+        { key: 'interact', el: this.dom.tbtnInteract, label: 'INTERACT' }
+      ].filter((c) => c.el);
+    }
+
+    _ensureCustomLayoutSeeded() {
+      const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const s = this.meta.settings;
+      if (s.customLayout && typeof s.customLayout === 'object' && Object.keys(s.customLayout).length > 0) {
+        return s.customLayout;
+      }
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const map = {};
+      for (const c of this._getEditableControls()) {
+        const rect = c.el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          map[c.key] = {
+            xPct: clampVal((rect.left + rect.width * 0.5) / vw, 0.05, 0.95),
+            yPct: clampVal((rect.top + rect.height * 0.5) / vh, 0.14, 0.94),
+            scale: 1.0
+          };
+        }
+      }
+      s.customLayout = map;
+      return map;
+    }
+
+    _applyCustomLayout() {
+      const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const s = this.meta && this.meta.settings;
+      const custom = s && s.customLayout;
+      const hasCustom = !!(custom && typeof custom === 'object' && Object.keys(custom).length > 0);
+      if (this.dom.touchLeft) this.dom.touchLeft.classList.toggle('has-custom-layout', hasCustom);
+      if (this.dom.touchRight) this.dom.touchRight.classList.toggle('has-custom-layout', hasCustom);
+      for (const c of this._getEditableControls()) {
+        const entry = hasCustom ? custom[c.key] : null;
+        if (entry) {
+          const sc = clampVal(Number(entry.scale) || 1, 0.6, 1.6);
+          c.el.classList.add('le-custom-pos');
+          c.el.style.left = `${(clampVal(entry.xPct, 0.04, 0.96) * 100).toFixed(2)}%`;
+          c.el.style.top = `${(clampVal(entry.yPct, 0.12, 0.95) * 100).toFixed(2)}%`;
+          c.el.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(2)})`;
+        } else {
+          c.el.classList.remove('le-custom-pos');
+          c.el.style.left = '';
+          c.el.style.top = '';
+          c.el.style.transform = '';
+        }
+      }
+    }
+
+    _initLayoutEditor() {
+      const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      this.layoutEditing = false;
+      this._leSelectedKey = null;
+      this._leDrag = null;
+
+      const selectKey = (key) => {
+        this._leSelectedKey = key;
+        const controls = this._getEditableControls();
+        let label = 'TAP A BUTTON';
+        for (const c of controls) {
+          const isSel = c.key === key;
+          c.el.classList.toggle('le-selected', isSel);
+          if (isSel) label = c.label;
+        }
+        if (this.dom.leSelectedName) this.dom.leSelectedName.textContent = label;
+        const custom = this.meta.settings.customLayout;
+        const sc = (custom && custom[key] && custom[key].scale) ? custom[key].scale : 1.0;
+        if (this.dom.leSizeSlider) this.dom.leSizeSlider.value = String(sc);
+        if (this.dom.leSizeVal) this.dom.leSizeVal.textContent = `${Math.round(sc * 100)}%`;
+      };
+      this._leSelectKey = selectKey;
+
+      const tc = this.dom.touchControls;
+      if (tc) {
+        tc.addEventListener('pointerdown', (e) => {
+          if (!this.layoutEditing) return;
+          const controls = this._getEditableControls();
+          const hit = controls.find((c) => c.el === e.target || c.el.contains(e.target));
+          if (!hit) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this._ensureCustomLayoutSeeded();
+          this._applyCustomLayout();
+          selectKey(hit.key);
+          this._leDrag = { key: hit.key, pointerId: e.pointerId };
+          try { hit.el.setPointerCapture(e.pointerId); } catch (_) {}
+        }, true);
+
+        tc.addEventListener('pointermove', (e) => {
+          if (!this.layoutEditing || !this._leDrag || e.pointerId !== this._leDrag.pointerId) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const vw = Math.max(1, window.innerWidth);
+          const vh = Math.max(1, window.innerHeight);
+          const map = this._ensureCustomLayoutSeeded();
+          const entry = map[this._leDrag.key] || { xPct: 0.5, yPct: 0.5, scale: 1.0 };
+          entry.xPct = clampVal(e.clientX / vw, 0.05, 0.95);
+          entry.yPct = clampVal(e.clientY / vh, 0.14, 0.94);
+          map[this._leDrag.key] = entry;
+          this._applyCustomLayout();
+        }, true);
+
+        const endDrag = (e) => {
+          if (!this.layoutEditing) return;
+          if (this._leDrag && e.pointerId === this._leDrag.pointerId) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            this._leDrag = null;
+            this.saveMeta();
+          }
+        };
+        tc.addEventListener('pointerup', endDrag, true);
+        tc.addEventListener('pointercancel', endDrag, true);
+      }
+
+      if (this.dom.leSizeSlider) {
+        this.dom.leSizeSlider.addEventListener('input', () => {
+          if (!this.layoutEditing) return;
+          const key = this._leSelectedKey || 'primary';
+          const sc = clampVal(parseFloat(this.dom.leSizeSlider.value) || 1.0, 0.6, 1.6);
+          const map = this._ensureCustomLayoutSeeded();
+          const entry = map[key] || { xPct: 0.5, yPct: 0.5, scale: 1.0 };
+          entry.scale = sc;
+          map[key] = entry;
+          if (this.dom.leSizeVal) this.dom.leSizeVal.textContent = `${Math.round(sc * 100)}%`;
+          this._applyCustomLayout();
+          this.saveMeta();
+        });
+      }
+
+      if (this.dom.leResetBtn) {
+        this.dom.leResetBtn.addEventListener('click', () => {
+          this.meta.settings.customLayout = null;
+          this._applyCustomLayout();
+          this.saveMeta();
+          selectKey(this._leSelectedKey || 'primary');
+          this.showToast('CONTROLS RESET', 'gold');
+        });
+      }
+
+      if (this.dom.leDoneBtn) {
+        this.dom.leDoneBtn.addEventListener('click', () => {
+          this.closeLayoutEditor();
+        });
+      }
+    }
+
+    openLayoutEditor() {
+      this._leReturnToTitle = (this.mode === 'title');
+      this.closeModal(true);
+      this.layoutEditing = true;
+      if (this.engine) this.engine.paused = true;
+      document.body.classList.add('layout-editing');
+      if (this.dom.layoutEditorBar) this.dom.layoutEditorBar.classList.remove('hidden');
+      this._applyCustomLayout();
+      if (this._leSelectKey) this._leSelectKey('primary');
+    }
+
+    closeLayoutEditor() {
+      this.layoutEditing = false;
+      this._leDrag = null;
+      document.body.classList.remove('layout-editing');
+      if (this.dom.layoutEditorBar) this.dom.layoutEditorBar.classList.add('hidden');
+      for (const c of this._getEditableControls()) {
+        c.el.classList.remove('le-selected');
+      }
+      if (this.engine) this.engine.paused = false;
+      this.saveMeta();
+      this._updateTouchVisibility();
+      this._applyCustomLayout();
+      this.showToast('CONTROLS SAVED', 'gold');
     }
 
     _updateTouchVisibility() {
@@ -21267,6 +21643,7 @@ body.death-blackout #interact-banner {
         };
         mkBtn('act_play', 'RESUME', 'btn-gold', () => this.closeModal());
         mkBtn('st_reforge_anvil', 'OPTIONS', 'btn-ghost', () => this._renderSettingsModal({ fromTitle: false, showOptions: true }));
+        mkBtn('act_autohit', 'EDIT CONTROLS', 'btn-ghost', () => this.openLayoutEditor());
         mkBtn('act_home', 'HUB', 'btn-ghost', () => {
           this.closeModal();
           this.enterMonumentHub();
@@ -21390,6 +21767,16 @@ body.death-blackout #interact-banner {
       dmgWrap.appendChild(dmgRange);
       dmgWrap.appendChild(dmgVal);
       addRow('aegis_shield', 'FOE DMG', dmgWrap);
+
+      // Customize Touch Button Positions & Sizes
+      const layoutBtn = document.createElement('button');
+      layoutBtn.type = 'button';
+      layoutBtn.className = 'btn-forge btn-gold btn-sm';
+      layoutBtn.textContent = 'EDIT LAYOUT';
+      layoutBtn.addEventListener('click', () => {
+        this.openLayoutEditor();
+      });
+      addRow('act_autohit', 'TOUCH LAYOUT', layoutBtn);
 
       // Audio
       const muteBtn = document.createElement('button');

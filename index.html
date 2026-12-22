@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="assets/icon-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <title>REVERENCE — Kinetic Sword Roguelike</title>
-  <link rel="stylesheet" href="css/style.css?v=dc2">
+  <link rel="stylesheet" href="css/style.css?v=dc3">
 </head>
 <body>
   <div id="game-root">
@@ -337,14 +337,26 @@
         </div>
       </div>
     </div>
+
+    <!-- Interactive Touch Controls Layout Editor Bar (Drag to move, slider to resize each button) -->
+    <div id="layout-editor-bar" class="layout-editor-bar hidden" role="region" aria-label="Edit Touch Controls">
+      <span id="le-selected-name" class="le-name">TAP A BUTTON</span>
+      <label class="le-slider-wrap">
+        <span class="le-lbl">SIZE</span>
+        <input id="le-size-slider" type="range" min="0.6" max="1.6" step="0.05" value="1">
+        <span id="le-size-val" class="le-val">100%</span>
+      </label>
+      <button id="le-reset-btn" class="le-btn le-btn-danger" type="button">RESET</button>
+      <button id="le-done-btn" class="le-btn le-btn-done" type="button">DONE</button>
+    </div>
   </div>
 
   <!-- Scripts loaded in strict dependency order -->
-  <script src="js/data.js?v=dc2"></script>
-  <script src="js/icons.js?v=dc2"></script>
-  <script src="js/pixel_sprites.js?v=dc2"></script>
-  <script src="js/audio_render.js?v=dc2"></script>
-  <script src="js/world_combat.js?v=dc2"></script>
-  <script src="js/main.js?v=dc2"></script>
+  <script src="js/data.js?v=dc3"></script>
+  <script src="js/icons.js?v=dc3"></script>
+  <script src="js/pixel_sprites.js?v=dc3"></script>
+  <script src="js/audio_render.js?v=dc3"></script>
+  <script src="js/world_combat.js?v=dc3"></script>
+  <script src="js/main.js?v=dc3"></script>
 </body>
 </html>

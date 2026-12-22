@@ -3787,6 +3787,9 @@
     if (p.invulnTimer > 0 && Math.floor(t * 24) % 2 === 0 && !dashing && !pFlash && p.state !== 'SHATTERED') {
       ctx.globalAlpha = 0.45;
     }
+    if (p.state === 'SHATTERED' && 'filter' in ctx) {
+      ctx.filter = 'brightness(1.48) contrast(1.12)';
+    }
       if (nanoHero) {
         var nh = Math.round(50 * this._zoom);
         var nw = Math.max(8, Math.round((nanoHero.naturalWidth || nanoHero.width) * (nh / Math.max(1, nanoHero.naturalHeight || nanoHero.height))));
@@ -3807,6 +3810,9 @@
         ctx.fillStyle = '#3a2a24';
         ctx.fillRect(-2, 7, 4, 9);
       }
+    if (p.state === 'SHATTERED' && 'filter' in ctx) {
+      ctx.filter = 'none';
+    }
       // Subtle animated steel edge glint sweeping up the blade every ~2.4s
       var sheenCycle = (t % 2.4);
       if (!pFlash && sheenCycle < 0.28) {

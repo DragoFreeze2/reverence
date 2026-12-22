@@ -2390,6 +2390,9 @@
       if (this.player.state === 'SHATTERED') {
         this.time += clampedDt;
         this._updatePlayer(clampedDt * 0.52, {});
+        if (this.camera) {
+          this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.58, Math.min(1, clampedDt * 2.4));
+        }
         this._updateCamera(clampedDt);
       }
       this._capturePrevInput(inp);
@@ -2412,6 +2415,9 @@
     }
     if (this.deathSeqTimer > 0) {
       this.deathSeqTimer = Math.max(0, this.deathSeqTimer - clampedDt);
+      if (this.camera) {
+        this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.58, Math.min(1, clampedDt * 2.4));
+      }
       if (this.deathSeqTimer <= 0 && this.pendingRunEnd) {
         var payload = this.pendingRunEnd;
         this.pendingRunEnd = null;
@@ -6689,6 +6695,15 @@
   GameEngine.prototype._updateCamera = function (dt) {
     var p = this.player;
     var w = this.world;
+    if (p.state === 'SHATTERED') {
+      var dtx = p.x + p.w * 0.5 - this.camera.w * 0.5;
+      var dty = p.y + p.h * 0.5 - this.camera.h * 0.34;
+      this.camera.tx = dtx;
+      this.camera.ty = dty;
+      this.camera.x = lerp(this.camera.x, dtx, Math.min(1, dt * 6.5));
+      this.camera.y = lerp(this.camera.y, dty, Math.min(1, dt * 6.5));
+      return;
+    }
     var lookAhead = p.facing * 82;
     this.camera.kickX = lerp(this.camera.kickX || 0, 0, Math.min(1, dt * 15));
     this.camera.kickY = lerp(this.camera.kickY || 0, 0, Math.min(1, dt * 15));

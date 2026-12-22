@@ -434,7 +434,16 @@
         soulsDeathOverlay: $('souls-death-overlay'),
         btnSoulsRestart: $('btn-souls-restart'),
         btnSoulsGitGud: $('btn-souls-gitgud'),
-        btnSoulsQuit: $('btn-souls-quit')
+        btnSoulsQuit: $('btn-souls-quit'),
+
+        touchLeft: $('touch-left'),
+        touchRight: $('touch-right'),
+        layoutEditorBar: $('layout-editor-bar'),
+        leSelectedName: $('le-selected-name'),
+        leSizeSlider: $('le-size-slider'),
+        leSizeVal: $('le-size-val'),
+        leResetBtn: $('le-reset-btn'),
+        leDoneBtn: $('le-done-btn')
       };
     }
 
@@ -480,6 +489,7 @@
           this.returnToTitle();
         });
       }
+      this._initLayoutEditor();
     }
 
     _unlockAudio() {
@@ -879,6 +889,192 @@
       this.dom.btnAutohit.setAttribute('aria-pressed', String(!!s.autoHit));
 
       this._updateTouchVisibility();
+      this._applyCustomLayout();
+    }
+
+    _getEditableControls() {
+      return [
+        { key: 'vstick', el: this.dom.vstickZone, label: 'STICK' },
+        { key: 'flask', el: this.dom.tbtnFlask, label: 'FLASK' },
+        { key: 'primary', el: this.dom.tbtnPrimary, label: 'PRIMARY' },
+        { key: 'secondary', el: this.dom.tbtnSecondary, label: 'SECONDARY' },
+        { key: 'skill1', el: this.dom.tbtnSkill1, label: 'SKILL 1' },
+        { key: 'skill2', el: this.dom.tbtnSkill2, label: 'SKILL 2' },
+        { key: 'dash', el: this.dom.tbtnDash, label: 'DODGE' },
+        { key: 'jump', el: this.dom.tbtnJump, label: 'JUMP' },
+        { key: 'interact', el: this.dom.tbtnInteract, label: 'INTERACT' }
+      ].filter((c) => c.el);
+    }
+
+    _ensureCustomLayoutSeeded() {
+      const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const s = this.meta.settings;
+      if (s.customLayout && typeof s.customLayout === 'object' && Object.keys(s.customLayout).length > 0) {
+        return s.customLayout;
+      }
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const map = {};
+      for (const c of this._getEditableControls()) {
+        const rect = c.el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          map[c.key] = {
+            xPct: clampVal((rect.left + rect.width * 0.5) / vw, 0.05, 0.95),
+            yPct: clampVal((rect.top + rect.height * 0.5) / vh, 0.14, 0.94),
+            scale: 1.0
+          };
+        }
+      }
+      s.customLayout = map;
+      return map;
+    }
+
+    _applyCustomLayout() {
+      const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const s = this.meta && this.meta.settings;
+      const custom = s && s.customLayout;
+      const hasCustom = !!(custom && typeof custom === 'object' && Object.keys(custom).length > 0);
+      if (this.dom.touchLeft) this.dom.touchLeft.classList.toggle('has-custom-layout', hasCustom);
+      if (this.dom.touchRight) this.dom.touchRight.classList.toggle('has-custom-layout', hasCustom);
+      for (const c of this._getEditableControls()) {
+        const entry = hasCustom ? custom[c.key] : null;
+        if (entry) {
+          const sc = clampVal(Number(entry.scale) || 1, 0.6, 1.6);
+          c.el.classList.add('le-custom-pos');
+          c.el.style.left = `${(clampVal(entry.xPct, 0.04, 0.96) * 100).toFixed(2)}%`;
+          c.el.style.top = `${(clampVal(entry.yPct, 0.12, 0.95) * 100).toFixed(2)}%`;
+          c.el.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(2)})`;
+        } else {
+          c.el.classList.remove('le-custom-pos');
+          c.el.style.left = '';
+          c.el.style.top = '';
+          c.el.style.transform = '';
+        }
+      }
+    }
+
+    _initLayoutEditor() {
+      const clampVal = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      this.layoutEditing = false;
+      this._leSelectedKey = null;
+      this._leDrag = null;
+
+      const selectKey = (key) => {
+        this._leSelectedKey = key;
+        const controls = this._getEditableControls();
+        let label = 'TAP A BUTTON';
+        for (const c of controls) {
+          const isSel = c.key === key;
+          c.el.classList.toggle('le-selected', isSel);
+          if (isSel) label = c.label;
+        }
+        if (this.dom.leSelectedName) this.dom.leSelectedName.textContent = label;
+        const custom = this.meta.settings.customLayout;
+        const sc = (custom && custom[key] && custom[key].scale) ? custom[key].scale : 1.0;
+        if (this.dom.leSizeSlider) this.dom.leSizeSlider.value = String(sc);
+        if (this.dom.leSizeVal) this.dom.leSizeVal.textContent = `${Math.round(sc * 100)}%`;
+      };
+      this._leSelectKey = selectKey;
+
+      const tc = this.dom.touchControls;
+      if (tc) {
+        tc.addEventListener('pointerdown', (e) => {
+          if (!this.layoutEditing) return;
+          const controls = this._getEditableControls();
+          const hit = controls.find((c) => c.el === e.target || c.el.contains(e.target));
+          if (!hit) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this._ensureCustomLayoutSeeded();
+          this._applyCustomLayout();
+          selectKey(hit.key);
+          this._leDrag = { key: hit.key, pointerId: e.pointerId };
+          try { hit.el.setPointerCapture(e.pointerId); } catch (_) {}
+        }, true);
+
+        tc.addEventListener('pointermove', (e) => {
+          if (!this.layoutEditing || !this._leDrag || e.pointerId !== this._leDrag.pointerId) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const vw = Math.max(1, window.innerWidth);
+          const vh = Math.max(1, window.innerHeight);
+          const map = this._ensureCustomLayoutSeeded();
+          const entry = map[this._leDrag.key] || { xPct: 0.5, yPct: 0.5, scale: 1.0 };
+          entry.xPct = clampVal(e.clientX / vw, 0.05, 0.95);
+          entry.yPct = clampVal(e.clientY / vh, 0.14, 0.94);
+          map[this._leDrag.key] = entry;
+          this._applyCustomLayout();
+        }, true);
+
+        const endDrag = (e) => {
+          if (!this.layoutEditing) return;
+          if (this._leDrag && e.pointerId === this._leDrag.pointerId) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            this._leDrag = null;
+            this.saveMeta();
+          }
+        };
+        tc.addEventListener('pointerup', endDrag, true);
+        tc.addEventListener('pointercancel', endDrag, true);
+      }
+
+      if (this.dom.leSizeSlider) {
+        this.dom.leSizeSlider.addEventListener('input', () => {
+          if (!this.layoutEditing) return;
+          const key = this._leSelectedKey || 'primary';
+          const sc = clampVal(parseFloat(this.dom.leSizeSlider.value) || 1.0, 0.6, 1.6);
+          const map = this._ensureCustomLayoutSeeded();
+          const entry = map[key] || { xPct: 0.5, yPct: 0.5, scale: 1.0 };
+          entry.scale = sc;
+          map[key] = entry;
+          if (this.dom.leSizeVal) this.dom.leSizeVal.textContent = `${Math.round(sc * 100)}%`;
+          this._applyCustomLayout();
+          this.saveMeta();
+        });
+      }
+
+      if (this.dom.leResetBtn) {
+        this.dom.leResetBtn.addEventListener('click', () => {
+          this.meta.settings.customLayout = null;
+          this._applyCustomLayout();
+          this.saveMeta();
+          selectKey(this._leSelectedKey || 'primary');
+          this.showToast('CONTROLS RESET', 'gold');
+        });
+      }
+
+      if (this.dom.leDoneBtn) {
+        this.dom.leDoneBtn.addEventListener('click', () => {
+          this.closeLayoutEditor();
+        });
+      }
+    }
+
+    openLayoutEditor() {
+      this._leReturnToTitle = (this.mode === 'title');
+      this.closeModal(true);
+      this.layoutEditing = true;
+      if (this.engine) this.engine.paused = true;
+      document.body.classList.add('layout-editing');
+      if (this.dom.layoutEditorBar) this.dom.layoutEditorBar.classList.remove('hidden');
+      this._applyCustomLayout();
+      if (this._leSelectKey) this._leSelectKey('primary');
+    }
+
+    closeLayoutEditor() {
+      this.layoutEditing = false;
+      this._leDrag = null;
+      document.body.classList.remove('layout-editing');
+      if (this.dom.layoutEditorBar) this.dom.layoutEditorBar.classList.add('hidden');
+      for (const c of this._getEditableControls()) {
+        c.el.classList.remove('le-selected');
+      }
+      if (this.engine) this.engine.paused = false;
+      this.saveMeta();
+      this._updateTouchVisibility();
+      this._applyCustomLayout();
+      this.showToast('CONTROLS SAVED', 'gold');
     }
 
     _updateTouchVisibility() {
@@ -2740,6 +2936,7 @@
         };
         mkBtn('act_play', 'RESUME', 'btn-gold', () => this.closeModal());
         mkBtn('st_reforge_anvil', 'OPTIONS', 'btn-ghost', () => this._renderSettingsModal({ fromTitle: false, showOptions: true }));
+        mkBtn('act_autohit', 'EDIT CONTROLS', 'btn-ghost', () => this.openLayoutEditor());
         mkBtn('act_home', 'HUB', 'btn-ghost', () => {
           this.closeModal();
           this.enterMonumentHub();
@@ -2863,6 +3060,16 @@
       dmgWrap.appendChild(dmgRange);
       dmgWrap.appendChild(dmgVal);
       addRow('aegis_shield', 'FOE DMG', dmgWrap);
+
+      // Customize Touch Button Positions & Sizes
+      const layoutBtn = document.createElement('button');
+      layoutBtn.type = 'button';
+      layoutBtn.className = 'btn-forge btn-gold btn-sm';
+      layoutBtn.textContent = 'EDIT LAYOUT';
+      layoutBtn.addEventListener('click', () => {
+        this.openLayoutEditor();
+      });
+      addRow('act_autohit', 'TOUCH LAYOUT', layoutBtn);
 
       // Audio
       const muteBtn = document.createElement('button');
