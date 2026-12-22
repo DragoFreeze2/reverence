@@ -34,7 +34,7 @@ function build() {
   ];
 
   // Inline CSS
-  const cssLinkRe = /<link\s+[^>]*href=["']css\/style\.css["'][^>]*>/i;
+  const cssLinkRe = /<link\s+[^>]*href=["']css\/style\.css(?:\?[^"']*)?["'][^>]*>/i;
   if (!cssLinkRe.test(html)) {
     throw new Error('Could not find <link href="css/style.css"> in index.html');
   }
@@ -44,7 +44,7 @@ function build() {
   for (const rel of scripts) {
     const code = escapeInlineScript(readRequired(rel));
     const escapedRel = rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const scriptRe = new RegExp(`<script\\s+[^>]*src=["']${escapedRel}["'][^>]*><\\/script>`, 'i');
+    const scriptRe = new RegExp(`<script\\s+[^>]*src=["']${escapedRel}(?:\\?[^"']*)?["'][^>]*><\\/script>`, 'i');
     if (!scriptRe.test(html)) {
       throw new Error(`Could not find <script src="${rel}"></script> in index.html`);
     }

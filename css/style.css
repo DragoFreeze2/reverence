@@ -803,10 +803,11 @@ html, body {
 .touch-left {
   position: absolute;
   left: calc(16px + var(--safe-left));
-  bottom: calc(14px + var(--safe-bottom));
+  bottom: calc(12px + var(--safe-bottom));
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   transform-origin: bottom left;
   transform: scale(var(--touch-scale));
   pointer-events: none;
@@ -827,8 +828,9 @@ html, body {
   width: 112px;
   height: 112px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(14, 19, 30, 0.28) 0%, rgba(8, 12, 20, 0.56) 100%);
-  border: 1.5px solid rgba(220, 232, 255, 0.30);
+  background: radial-gradient(circle, rgba(16, 22, 34, 0.24) 0%, rgba(8, 12, 20, 0.56) 100%);
+  border: 2px solid rgba(230, 240, 255, 0.34);
+  box-shadow: inset 0 1px 4px rgba(255, 255, 255, 0.14), 0 4px 16px rgba(0, 0, 0, 0.48);
 }
 
 .vstick-nub {
@@ -840,40 +842,44 @@ html, body {
   margin-left: -22px;
   margin-top: -22px;
   border-radius: 50%;
-  background: rgba(220, 232, 255, 0.28);
-  border: 1.5px solid rgba(240, 246, 255, 0.65);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  background: radial-gradient(circle at 38% 32%, rgba(244, 248, 255, 0.54) 0%, rgba(180, 198, 228, 0.28) 100%);
+  border: 2px solid rgba(245, 250, 255, 0.78);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
   transition: transform 0.03s linear;
 }
 
 .touch-right {
   position: absolute;
-  right: calc(16px + var(--safe-right));
-  bottom: calc(14px + var(--safe-bottom));
-  width: 214px;
-  height: 196px;
+  right: calc(14px + var(--safe-right));
+  bottom: calc(10px + var(--safe-bottom));
+  width: 232px;
+  height: 204px;
   transform-origin: bottom right;
   transform: scale(var(--touch-scale));
   pointer-events: none;
 }
 
-/* Shared Dead Cells Translucent Steel Button Base */
+/* Exact Dead Cells Mobile Translucent Frosted-Glass Circular Buttons */
 .dc-btn {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  background: rgba(10, 14, 22, 0.52);
-  border: 1.8px solid rgba(220, 232, 255, 0.38);
-  color: rgba(244, 248, 255, 0.94);
+  background: radial-gradient(circle at 36% 28%, rgba(44, 54, 78, 0.54) 0%, rgba(14, 18, 28, 0.74) 70%, rgba(7, 10, 18, 0.86) 100%);
+  border: 2.2px solid rgba(232, 240, 255, 0.58);
+  color: rgba(248, 251, 255, 0.96);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.58),
+    0 4px 14px rgba(0, 0, 0, 0.58);
   pointer-events: auto;
   touch-action: none;
   cursor: pointer;
   overflow: hidden;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  transition: transform 0.06s ease, background 0.08s ease, border-color 0.1s ease;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  transition: transform 0.06s ease, background 0.08s ease, border-color 0.1s ease, box-shadow 0.1s ease;
 }
 
 .touch-right .dc-btn {
@@ -882,17 +888,39 @@ html, body {
 
 .dc-btn.pressed {
   transform: scale(0.90);
-  background: rgba(220, 232, 255, 0.24);
-  border-color: #fff;
+  background: radial-gradient(circle at 50% 50%, rgba(235, 244, 255, 0.34) 0%, rgba(130, 150, 190, 0.24) 100%);
+  border-color: #ffffff;
+  box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.45), 0 0 16px rgba(255, 255, 255, 0.35);
 }
 
 .dc-circle { border-radius: 50%; }
-.dc-square { border-radius: 8px; }
+.dc-square { border-radius: 50%; }
 
-/* Virtue Border Tints (Single & Dual-Virtue Split Ring) */
-.dc-btn.v-temper { border-color: rgba(224, 60, 69, 0.88); color: #ffd9dc; }
-.dc-btn.v-acuity { border-color: rgba(155, 89, 232, 0.88); color: #ebd9ff; }
-.dc-btn.v-bastion { border-color: rgba(46, 194, 126, 0.88); color: #d6ffea; }
+/* Dead Cells Colored Weapon & Skill Glass Rings (Fury Red / Craft Purple / Guard Green) */
+.dc-btn.v-temper {
+  border-color: rgba(240, 68, 78, 0.94);
+  color: #ffe2e5;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 190, 196, 0.32),
+    inset 0 0 12px rgba(224, 52, 66, 0.26),
+    0 4px 14px rgba(0, 0, 0, 0.58);
+}
+.dc-btn.v-acuity {
+  border-color: rgba(168, 102, 244, 0.94);
+  color: #f0e2ff;
+  box-shadow:
+    inset 0 1.5px 2px rgba(224, 196, 255, 0.32),
+    inset 0 0 12px rgba(152, 82, 232, 0.26),
+    0 4px 14px rgba(0, 0, 0, 0.58);
+}
+.dc-btn.v-bastion {
+  border-color: rgba(54, 214, 140, 0.94);
+  color: #dcffef;
+  box-shadow:
+    inset 0 1.5px 2px rgba(192, 255, 224, 0.32),
+    inset 0 0 12px rgba(42, 190, 122, 0.26),
+    0 4px 14px rgba(0, 0, 0, 0.58);
+}
 .dc-btn.v-dual {
   border-top-color: var(--v1);
   border-left-color: var(--v1);
@@ -902,14 +930,20 @@ html, body {
 
 .dc-btn.is-empty {
   border-style: dashed;
-  border-color: rgba(180, 198, 230, 0.28);
-  opacity: 0.36;
+  border-color: rgba(200, 214, 240, 0.32);
+  opacity: 0.34;
+  box-shadow: none;
 }
 
 @keyframes dcReadyPop {
   0% { transform: scale(1); box-shadow: 0 0 0 rgba(255, 255, 255, 0); }
   40% { transform: scale(1.10); box-shadow: 0 0 16px rgba(255, 255, 255, 0.92), inset 0 0 12px rgba(255, 255, 255, 0.6); border-color: #fff; }
   100% { transform: scale(1); box-shadow: 0 0 0 rgba(255, 255, 255, 0); }
+}
+
+@keyframes dcInteractPulse {
+  0%, 100% { box-shadow: inset 0 1.5px 3px rgba(255,255,255,0.45), 0 0 14px rgba(255, 226, 138, 0.45); }
+  50% { box-shadow: inset 0 1.5px 4px rgba(255,255,255,0.7), 0 0 24px rgba(255, 232, 160, 0.85); }
 }
 
 .cd-ready-pop {
@@ -922,14 +956,15 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.78));
   pointer-events: none;
 }
 
 .dc-icon-slot-lg {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
 }
 
 .dc-icon-slot svg {
@@ -940,8 +975,8 @@ html, body {
 
 .dc-tier-pip {
   position: absolute;
-  right: 4px;
-  bottom: 2px;
+  right: 7px;
+  bottom: 5px;
   z-index: 3;
   font-family: var(--font-mono);
   font-size: 8px;
@@ -955,14 +990,15 @@ html, body {
 .dc-icon {
   position: relative;
   z-index: 2;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.78));
   pointer-events: none;
 }
 
 .dc-icon-lg {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
 }
 
 /* Live Cooldown Sweep Overlay */
@@ -1005,76 +1041,81 @@ html, body {
 
 .dc-badge-num {
   position: absolute;
-  right: 3px;
-  bottom: 1px;
+  right: 6px;
+  bottom: 4px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 900;
-  color: #5ef5ae;
-  text-shadow: 0 1px 2px #000;
+  color: #6effb8;
+  text-shadow: 0 1px 3px #000;
 }
 
-/* Flask tucked neatly next to left stick (Dead Cells Mobile layout) */
+/* Circular Health Flask tucked neatly above-left of virtual stick (Dead Cells Mobile) */
 .dc-flask {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  margin-bottom: 6px;
-  border-color: rgba(59, 232, 152, 0.55);
+  width: 46px;
+  height: 46px;
+  margin-left: 6px;
+  border-color: rgba(59, 232, 152, 0.82);
+  box-shadow:
+    inset 0 1.5px 2px rgba(190, 255, 224, 0.34),
+    inset 0 0 12px rgba(42, 196, 126, 0.24),
+    0 4px 12px rgba(0, 0, 0, 0.55);
 }
 
-/* Uncramped Right-Hand Dead Cells Arc */
+/* Exact Dead Cells Mobile Ergonomic Right-Hand Circular Arc */
 .dc-jump {
-  width: 56px;
-  height: 56px;
+  width: 62px;
+  height: 62px;
   right: 4px;
-  bottom: 6px;
+  bottom: 8px;
+  border-color: rgba(240, 246, 255, 0.78);
 }
 
 .dc-primary {
-  width: 60px;
-  height: 60px;
-  right: 74px;
-  bottom: 8px;
+  width: 66px;
+  height: 66px;
+  right: 78px;
+  bottom: 18px;
 }
 
 .dc-dash {
-  width: 46px;
-  height: 46px;
-  right: 148px;
-  bottom: 6px;
+  width: 52px;
+  height: 52px;
+  right: 158px;
+  bottom: 8px;
+  border-color: rgba(214, 228, 252, 0.68);
 }
 
 .dc-secondary {
-  width: 46px;
-  height: 46px;
-  right: 78px;
-  bottom: 82px;
-}
-
-.dc-skill1 {
-  width: 42px;
-  height: 42px;
-  right: 138px;
+  width: 54px;
+  height: 54px;
+  right: 148px;
   bottom: 72px;
 }
 
+.dc-skill1 {
+  width: 48px;
+  height: 48px;
+  right: 84px;
+  bottom: 96px;
+}
+
 .dc-skill2 {
-  width: 42px;
-  height: 42px;
-  right: 12px;
-  bottom: 82px;
+  width: 48px;
+  height: 48px;
+  right: 22px;
+  bottom: 84px;
 }
 
 .dc-interact {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  right: 78px;
-  bottom: 140px;
-  background: rgba(235, 243, 255, 0.22);
-  border-color: #fff;
-  box-shadow: 0 0 14px rgba(220, 236, 255, 0.45);
+  width: 54px;
+  height: 54px;
+  right: 18px;
+  bottom: 144px;
+  background: radial-gradient(circle at 38% 28%, rgba(255, 240, 190, 0.38) 0%, rgba(36, 28, 16, 0.78) 100%);
+  border: 2.4px solid #ffe494;
+  color: #fff8de;
+  animation: dcInteractPulse 1.6s ease-in-out infinite;
 }
 
 /* ==========================================================================

@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="assets/icon-512.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <title>REVERENCE — Kinetic Sword Roguelike</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=dc2">
 </head>
 <body>
   <div id="game-root">
@@ -198,12 +198,12 @@
 
       <!-- Dead Cells Mobile Multi-Touch Controls -->
       <div id="touch-controls" class="touch-controls hidden">
-        <!-- Left: Translucent Virtual Stick + Flask Vial tucked neatly above-right -->
+        <!-- Left: Translucent Virtual Stick + Circular Flask Vial tucked above-left -->
         <div id="touch-left" class="touch-left">
-          <button id="tbtn-flask" class="dc-btn dc-flask" type="button" data-action="flask" aria-label="Use Integrity Flask">
+          <button id="tbtn-flask" class="dc-btn dc-circle dc-flask" type="button" data-action="flask" aria-label="Use Integrity Flask">
             <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 3h6M10 3v5l-5 9.5A2 2 0 0 0 6.8 20h10.4a2 2 0 0 0 1.8-2.5L14 8V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M7.5 15h9" stroke="#3be898" stroke-width="2.5" stroke-linecap="round"/>
+              <path d="M9 3h6M10 3v4.8L5.2 17a2.2 2.2 0 0 0 2 3.1h9.6a2.2 2.2 0 0 0 2-3.1L14 7.8V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M6.8 14.5h10.4l1.3 2.5a1.2 1.2 0 0 1-1.1 1.8H6.6a1.2 1.2 0 0 1-1.1-1.8l1.3-2.5z" fill="#3be898" opacity="0.88"/>
             </svg>
             <span id="tbtn-flask-count" class="dc-badge-num">1</span>
           </button>
@@ -215,58 +215,60 @@
           </div>
         </div>
 
-        <!-- Right: Uncramped Dead Cells Mobile Button Arc (Dynamic Equipped Item Icons) -->
+        <!-- Right: Exact Dead Cells Mobile Circular Button Arc -->
         <div id="touch-right" class="touch-right">
-          <button id="tbtn-interact" class="dc-btn dc-interact hidden" type="button" data-action="interact" aria-label="Interact">
+          <!-- Interact: Bright Pulsing Dead Cells Circular Action Button -->
+          <button id="tbtn-interact" class="dc-btn dc-circle dc-interact hidden" type="button" data-action="interact" aria-label="Interact">
             <span class="dc-icon-slot" id="tbtn-interact-icon"></span>
             <span class="dc-tier-pip" id="tbtn-interact-tier"></span>
             <span id="tbtn-interact-sub" class="sr-only">ACT</span>
           </button>
 
-          <!-- Skill 1 & Skill 2: Compact Dead Cells Rounded-Square Frames -->
-          <button id="tbtn-skill1" class="dc-btn dc-square dc-skill1 is-empty" type="button" data-action="skill1" aria-label="Skill 1">
+          <!-- Skill 1 & Skill 2: Circular Dead Cells Skill Buttons in Upper Arc -->
+          <button id="tbtn-skill1" class="dc-btn dc-circle dc-skill1 is-empty" type="button" data-action="skill1" aria-label="Skill 1">
             <span class="dc-cd-fill" id="tbtn-skill1-fill"></span>
             <span class="dc-icon-slot" id="tbtn-skill1-icon"></span>
             <span class="dc-tier-pip" id="tbtn-skill1-tier"></span>
             <span id="tbtn-skill1-cd" class="dc-cd-text"></span>
           </button>
 
-          <button id="tbtn-skill2" class="dc-btn dc-square dc-skill2 is-empty" type="button" data-action="skill2" aria-label="Skill 2">
+          <button id="tbtn-skill2" class="dc-btn dc-circle dc-skill2 is-empty" type="button" data-action="skill2" aria-label="Skill 2">
             <span class="dc-cd-fill" id="tbtn-skill2-fill"></span>
             <span class="dc-icon-slot" id="tbtn-skill2-icon"></span>
             <span class="dc-tier-pip" id="tbtn-skill2-tier"></span>
             <span id="tbtn-skill2-cd" class="dc-cd-text"></span>
           </button>
 
-          <!-- Secondary Relic: Dynamic Relic Icon -->
-          <button id="tbtn-secondary" class="dc-btn dc-circle dc-secondary" type="button" data-action="secondary" aria-label="Secondary Relic">
+          <!-- Secondary Weapon: Circular Dead Cells Off-Hand Slot -->
+          <button id="tbtn-secondary" class="dc-btn dc-circle dc-secondary" type="button" data-action="secondary" aria-label="Secondary Weapon">
             <span class="dc-cd-fill" id="tbtn-secondary-fill"></span>
             <span class="dc-icon-slot" id="tbtn-secondary-icon"></span>
             <span class="dc-tier-pip" id="tbtn-secondary-tier"></span>
             <span id="tbtn-secondary-cd" class="dc-cd-text"></span>
           </button>
 
-          <!-- Phase-Dash: Crisp Forward Chevron w/ Live Cooldown Sweep -->
-          <button id="tbtn-dash" class="dc-btn dc-circle dc-dash" type="button" data-action="dash" aria-label="Phase-Dash">
+          <!-- Dodge / Roll: Curved Swoosh Arc + Speed Chevrons -->
+          <button id="tbtn-dash" class="dc-btn dc-circle dc-dash" type="button" data-action="dash" aria-label="Dodge">
             <span class="dc-cd-fill" id="tbtn-dash-fill"></span>
             <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="5,7 10,12 5,17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-              <polyline points="12,7 17,12 12,17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-              <line x1="19" y1="12" x2="11" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M4 15.5c2.2-5 6.8-7.8 11.8-6.4 1.6.4 2.8 1.3 3.7 2.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M16.2 7.2l3.8 4.4-5.4.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M5 18.2h8.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
             </svg>
             <span id="tbtn-dash-cd" class="dc-cd-text"></span>
           </button>
 
-          <!-- Primary Sword: Dynamic Stance Icon -->
-          <button id="tbtn-primary" class="dc-btn dc-circle dc-primary" type="button" data-action="primary" aria-label="Sword Strike">
+          <!-- Primary Weapon: Largest Center-Bottom Hero Circle -->
+          <button id="tbtn-primary" class="dc-btn dc-circle dc-primary" type="button" data-action="primary" aria-label="Primary Weapon">
             <span class="dc-icon-slot dc-icon-slot-lg" id="tbtn-primary-icon"></span>
             <span class="dc-tier-pip" id="tbtn-primary-tier"></span>
           </button>
 
-          <!-- Jump: Crisp Up Chevron -->
+          <!-- Jump: Bold Dead Cells Upward Launch Arrow -->
           <button id="tbtn-jump" class="dc-btn dc-circle dc-jump" type="button" data-action="jump" aria-label="Jump">
             <svg class="dc-icon dc-icon-lg" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="6,15 12,8 18,15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M12 4.5l6.5 6.8h-4v6.2h-5v-6.2h-4L12 4.5z" fill="currentColor"/>
+              <path d="M7.5 20h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" opacity="0.72"/>
             </svg>
           </button>
         </div>
@@ -338,11 +340,11 @@
   </div>
 
   <!-- Scripts loaded in strict dependency order -->
-  <script src="js/data.js"></script>
-  <script src="js/icons.js"></script>
-  <script src="js/pixel_sprites.js"></script>
-  <script src="js/audio_render.js"></script>
-  <script src="js/world_combat.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/data.js?v=dc2"></script>
+  <script src="js/icons.js?v=dc2"></script>
+  <script src="js/pixel_sprites.js?v=dc2"></script>
+  <script src="js/audio_render.js?v=dc2"></script>
+  <script src="js/world_combat.js?v=dc2"></script>
+  <script src="js/main.js?v=dc2"></script>
 </body>
 </html>
