@@ -11,13 +11,14 @@
   var TILE = 32;
   var FIXED_DT = 1 / 60;
 
-  // Tile codes
+  // Canonical Tile codes (shared with Renderer & Minimap)
   var T_EMPTY = 0;
   var T_SOLID = 1;
   var T_PLATFORM = 2;
   var T_BREAKABLE = 3;
   var T_WATER = 4;
   var T_SPIKE = 5;
+  var T_BREAKABLE_WALL = 6;
 
   // Deterministic PRNG (Mulberry32)
   function createRng(seed) {
@@ -36,6 +37,27 @@
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
+  }
+
+  function easeOutCubic(t) {
+    var u = clamp(t, 0, 1);
+    return 1 - Math.pow(1 - u, 3);
+  }
+
+  function easeOutQuint(t) {
+    var u = clamp(t, 0, 1);
+    return 1 - Math.pow(1 - u, 5);
+  }
+
+  function normalizeAiType(aiType) {
+    if (aiType === 'agile_flurry') return 'fast_flurry';
+    if (aiType === 'charge_pierce') return 'lance_charge';
+    if (aiType === 'front_shield') return 'shielded';
+    if (aiType === 'ranged_bolt') return 'ranged_turret';
+    if (aiType === 'roller_bounce') return 'wheel_roller';
+    if (aiType === 'hover_lob') return 'hover_censer';
+    if (aiType === 'shield_aura_pulse') return 'support_obelisk';
+    return aiType || 'melee_lunge';
   }
 
   function distSq(ax, ay, bx, by) {
@@ -83,15 +105,15 @@
     id: 'vigilant_edge',
     name: 'Vigilant Edge',
     virtues: ['temper', 'acuity'],
-    baseDamage: 24,
+    baseDamage: 26,
     combo: [
-      { startup: 0.06, active: 0.09, recovery: 0.13, reach: 68, arc: 145, mult: 1.0, lunge: 95 },
-      { startup: 0.06, active: 0.09, recovery: 0.14, reach: 72, arc: 155, mult: 1.15, lunge: 110 },
-      { startup: 0.09, active: 0.11, recovery: 0.20, reach: 88, arc: 175, mult: 1.45, lunge: 165 }
+      { startup: 0.06, active: 0.11, recovery: 0.12, reach: 58, arc: 115, mult: 1.0, lunge: 45, anim: { style: 'slash_down', windAng: -1.40, endAng: 1.75, thrustPx: 14 } },
+      { startup: 0.05, active: 0.11, recovery: 0.13, reach: 62, arc: 130, mult: 1.15, lunge: 55, anim: { style: 'slash_up', windAng: 1.75, endAng: -1.30, thrustPx: 16 } },
+      { startup: 0.08, active: 0.13, recovery: 0.18, reach: 78, arc: 72, mult: 1.45, lunge: 95, anim: { style: 'thrust', windAng: 1.57, endAng: 1.57, thrustPx: 30 } }
     ],
-    critCond: 'third_hit',
-    critMult: 2.0,
-    critDesc: '3rd hit always crits; bonus damage if unharmed for 5s.',
+    critCond: 'combo_finisher_or_unscathed',
+    critMult: 1.9,
+    critDesc: '3rd thrust always crits; +20% bonus crit damage if unscathed for 5s.',
     status: null,
     inscription: 'Kept sharp by silence and vow.'
   };
@@ -293,6 +315,19 @@
     this.sealTier = 0;
     this.biomeSeed = 1001;
     this.nextEntityId = 1;
+    this.fromBoss = false;
+    this.bossIntroTimer = 0;
+
+    this.transition = {
+      active: false,
+      phase: 'none', // 'none' | 'out' | 'in'
+      alpha: 0,
+      t: 0,
+      dur: 0.24,
+      cx: 480,
+      cy: 270,
+      onMidpoint: null
+    };
 
     this.settings = {
       autoHit: false,
@@ -307,6 +342,11 @@
     this.player = null;
     this.enemies = [];
     this.boss = null;
+    this.doors = [];
+    this.debris = [];
+    this.shardStreams = [];
+    this._shardStreamTick = 0;
+    this._shardStreamCount = 0;
     this.projectiles = [];
     this.deployables = [];
     this.pickups = [];
@@ -530,8 +570,8 @@
     var sk2Def = this._getSkillDef('ember_brazier', 1);
 
     var ribbon = [];
-    for (var i = 0; i < 6; i++) {
-      ribbon.push({ x: x - i * 6, y: y + 12, ox: x - i * 6, oy: y + 12 });
+    for (var i = 0; i < 8; i++) {
+      ribbon.push({ x: x - i * 5, y: y + 12, ox: x - i * 5, oy: y + 12 });
     }
 
     var p = {
@@ -541,13 +581,18 @@
       h: 44,
       vx: 0,
       vy: 0,
+      prevVy: 0,
       facing: 1,
       state: 'IDLE_HOVER',
       onGround: false,
+      wasOnGround: false,
       onOneWay: false,
       inWater: false,
+      wasInWater: false,
       wallDir: 0, // -1 left wall, 1 right wall
       wallSlide: false,
+      wallCoyoteTimer: 0,
+      wallCoyoteDir: 0,
       coyoteTimer: 0,
       jumpsLeft: 2,
       spinTimer: 0,
@@ -558,12 +603,31 @@
       isPlunging: false,
       plungeWindup: 0,
 
+      // Dead Cells Kinetic Animation & Rigging State
+      squashX: 1,
+      squashY: 1,
+      recoilX: 0,
+      recoilY: 0,
+      lungeOffsetX: 0,
+      lungeOffsetY: 0,
+      swingPhase: 'none', // 'none' | 'startup' | 'active' | 'recovery'
+      swingProgress: 0,
+      swingStyle: 'slash_down',
+      swingDir: 1,
+      attackPhaseDur: 0.1,
+      attackDuration: 0.1,
+      grappleState: null, // { phase:'shoot'|'zip', hx, hy, tx, ty, target, timer, maxTimer }
+
       // Dead Cells Rally (recoverable recent damage)
       rallyHp: 0,
       rallyTimer: 0,
 
-      // Dead Cells Kill Streak & Speed Boost
+      // Dead Cells Kill Streak, Biome Mastery & Speed Boost
       killStreak: 0,
+      biomeKills: 0,
+      biomeBestStreak: 0,
+      biomeHitTaken: false,
+      biomeStartTime: 0,
       rapidKillCount: 0,
       rapidKillWindow: 0,
       speedBoostTimer: 0,
@@ -575,6 +639,7 @@
       invulnTimer: 0,
       perfectPhaseWindow: 0,
       perfectPhaseRing: 0,
+      perfectPhaseTimer: 0,
       afterimages: [],
 
       // Buffers
@@ -598,6 +663,7 @@
       // Parry & Buffs
       parryTimer: 0,
       blockTimer: 0,
+      blocking: false,
       riposteTimer: 0,
       noHitTimer: 5.0,
       vengeanceTimer: 0,
@@ -613,7 +679,7 @@
       flasks: maxFlasks,
       maxFlasks: maxFlasks,
       emberShards: 0, // unbanked run shards
-      gold: (upgrades.starting_gold || 0) * 50,
+      gold: (upgrades.starting_gold || 0) * 150,
       curseKills: 0,
 
       // Hybrid 4-Slot Arsenal
@@ -632,6 +698,7 @@
       cosmetics: Object.assign({}, meta.cosmetics),
       ribbon: ribbon,
       hurtFlash: 0,
+      hitFlash: 0,
       healFlash: 0,
       hoverPhase: 0,
       staggerTimer: 0
@@ -644,7 +711,20 @@
 
   GameEngine.prototype._calcMaxHp = function (p) {
     var v = p.virtues;
-    return Math.round(100 + (v.temper - 1) * 14 + (v.acuity - 1) * 10 + (v.bastion - 1) * 26);
+    var data = getData();
+    var vhp = data.VIRTUE_HP || { temper: 20, acuity: 14, bastion: 34 };
+    var base = 100 + (v.temper - 1) * (vhp.temper || 20) + (v.acuity - 1) * (vhp.acuity || 14) + (v.bastion - 1) * (vhp.bastion || 34);
+    var hasIronResolve = false;
+    if (p && Array.isArray(p.oathPerks)) {
+      for (var i = 0; i < p.oathPerks.length; i++) {
+        if (p.oathPerks[i] === 'iron_resolve' || p.oathPerks[i] === 'max_hp_armor') {
+          hasIronResolve = true;
+          break;
+        }
+      }
+    }
+    if (hasIronResolve) base *= 1.25;
+    return Math.round(base);
   };
 
   GameEngine.prototype._hasPerk = function (keyOrId) {
@@ -661,11 +741,34 @@
 
   GameEngine.prototype._getAffixBonus = function (gear, bonusType) {
     var total = 0;
+    var matchAffix = function (a, query) {
+      if (!a) return false;
+      if (a.id === query || a.bonusType === query) return true;
+      if (a.bonusType === 'dmg_vs_status' && a.status) {
+        if (query === 'vs_' + a.status || query === 'vs_' + a.status + 'd') return true;
+        if (a.status === 'fracture' && (query === 'vs_fracture' || query === 'vs_fractured')) return true;
+        if (a.status === 'corrode' && (query === 'vs_corrode' || query === 'vs_corroded')) return true;
+        if (a.status === 'quench' && (query === 'vs_quench' || query === 'vs_quenched')) return true;
+      }
+      if ((query === 'crit_mult' || query === 'crit_mult_add' || query === 'crit_damage') &&
+          (a.bonusType === 'crit_mult_add' || a.bonusType === 'crit_mult' || a.id === 'crit_damage')) return true;
+      if ((query === 'pierce' || query === 'pierce_extra') &&
+          (a.bonusType === 'pierce' || a.id === 'pierce_extra')) return true;
+      if ((query === 'glass_cannon' || query === 'tempered_edge') &&
+          (a.bonusType === 'glass_cannon' || a.id === 'tempered_edge')) return true;
+      if ((query === 'dash_pitch' || query === 'dash_trail') &&
+          (a.bonusType === 'dash_trail' || a.id === 'dash_pitch')) return true;
+      if ((query === 'parry_voltaic' || query === 'parry_proc') &&
+          (a.bonusType === 'parry_proc' || a.id === 'parry_voltaic')) return true;
+      if ((query === 'shatter_shrapnel' || query === 'shatter_aoe') &&
+          (a.bonusType === 'shatter_aoe' || a.id === 'shatter_shrapnel')) return true;
+      return false;
+    };
     var check = function (item) {
       if (!item || !Array.isArray(item.affixes)) return;
       for (var i = 0; i < item.affixes.length; i++) {
         var a = item.affixes[i];
-        if (a && (a.bonusType === bonusType || a.id === bonusType)) {
+        if (matchAffix(a, bonusType)) {
           total += (typeof a.value === 'number' ? a.value : 1);
         }
       }
@@ -693,22 +796,57 @@
   };
 
   // --------------------------------------------------------------------------
+  // Smooth Fade-Wipe / Iris Transitions (Zero Hard-Cut Teleports)
+  // --------------------------------------------------------------------------
+  GameEngine.prototype._beginTransition = function (onMidpoint) {
+    if (typeof onMidpoint !== 'function') return;
+    if (this.transition && this.transition.active) {
+      onMidpoint();
+      return;
+    }
+    var cx = this.camera ? this.camera.w * 0.5 : 480;
+    var cy = this.camera ? this.camera.h * 0.5 : 270;
+    if (this.player && this.camera) {
+      cx = clamp((this.player.x + this.player.w * 0.5) - this.camera.x, 40, this.camera.w - 40);
+      cy = clamp((this.player.y + this.player.h * 0.5) - this.camera.y, 40, this.camera.h - 40);
+    }
+    this.transition = {
+      active: true,
+      phase: 'out',
+      alpha: 0,
+      t: 0,
+      dur: 0.24,
+      cx: cx,
+      cy: cy,
+      onMidpoint: onMidpoint
+    };
+  };
+
+  // --------------------------------------------------------------------------
   // Public Lifecycle Methods
   // --------------------------------------------------------------------------
   GameEngine.prototype.startHub = function (metaSave) {
     this.metaSave = this._normalizeMeta(metaSave);
     this.sealTier = clamp(this.metaSave.selectedSeal || 0, 0, this.metaSave.maxSealUnlocked || 0);
     this.mode = 'hub';
+    this.fromBoss = false;
     this.modalOpen = false;
     this.activeModal = null;
     this.paused = false;
-    this.player = this._createPlayer(160, 420, this.metaSave);
+    this.player = this._createPlayer(288, 420, this.metaSave);
     this.generateBiome('monument_hub', 42, this.sealTier);
-    this._emit('toast', { text: 'The Monument Grounds — Awaken at the Fallen Knight\'s Oath', kind: 'info' });
     return this.getState();
   };
 
-  GameEngine.prototype.startRun = function (metaSave, sealTier) {
+  GameEngine.prototype.startRun = function (metaSave, sealTier, opts) {
+    var prevLoadout = null;
+    if (opts && opts.keepHubLoadout && this.player) {
+      prevLoadout = {
+        primary: this.player.primary,
+        secondary: this.player.secondary,
+        skills: [this.player.skills[0], this.player.skills[1]]
+      };
+    }
     this.metaSave = this._normalizeMeta(metaSave);
     if (typeof sealTier === 'number') {
       this.sealTier = clamp(sealTier, 0, this.metaSave.maxSealUnlocked || 0);
@@ -716,6 +854,7 @@
       this.sealTier = clamp(this.metaSave.selectedSeal || 0, 0, this.metaSave.maxSealUnlocked || 0);
     }
     this.mode = 'combat';
+    this.fromBoss = false;
     this.modalOpen = false;
     this.activeModal = null;
     this.paused = false;
@@ -731,9 +870,16 @@
       visitedBiomes: ['shattered_battlements']
     };
     this.player = this._createPlayer(120, 300, this.metaSave);
+    if (prevLoadout) {
+      if (prevLoadout.primary) this.player.primary = prevLoadout.primary;
+      if (prevLoadout.secondary) this.player.secondary = prevLoadout.secondary;
+      if (prevLoadout.skills) {
+        if (prevLoadout.skills[0]) this.player.skills[0] = prevLoadout.skills[0];
+        if (prevLoadout.skills[1]) this.player.skills[1] = prevLoadout.skills[1];
+      }
+    }
     this.biomeSeed = (Date.now() & 0x7fffffff) || 7777;
     this.generateBiome('shattered_battlements', this.biomeSeed, this.sealTier);
-    this._emit('toast', { text: 'Shattered Battlements — Seal ' + this.sealTier + 'S', kind: 'biome' });
     this._emit('save_request', { reason: 'run_start' });
     return this.getState();
   };
@@ -858,7 +1004,9 @@
       banners: [],
       waterZones: [],
       breakableFloors: [],
+      breakableWalls: [],
       spikes: [],
+      doors: [],
       spawnX: 128,
       spawnY: (rows - 4) * TILE
     };
@@ -877,6 +1025,7 @@
   GameEngine.prototype._rebuildWorldFeatures = function (world) {
     world.waterZones = [];
     world.breakableFloors = [];
+    world.breakableWalls = [];
     world.spikes = [];
     for (var r = 0; r < world.rows; r++) {
       for (var c = 0; c < world.cols; c++) {
@@ -885,16 +1034,25 @@
           world.waterZones.push({ x: c * TILE, y: r * TILE, w: TILE, h: TILE });
         } else if (t === T_BREAKABLE) {
           world.breakableFloors.push({ c: c, r: r, x: c * TILE, y: r * TILE, w: TILE, h: TILE });
+        } else if (t === T_BREAKABLE_WALL) {
+          world.breakableWalls.push({ c: c, r: r, x: c * TILE, y: r * TILE, w: TILE, h: TILE });
         } else if (t === T_SPIKE) {
           world.spikes.push({ x: c * TILE, y: r * TILE + 12, w: TILE, h: TILE - 12 });
         }
       }
     }
+    world.doors = this.doors;
   };
 
   GameEngine.prototype._resetEntities = function () {
     this.enemies = [];
     this.boss = null;
+    this.doors = [];
+    this.debris = [];
+    this.shardStreams = [];
+    this._shardStreamTick = 0;
+    this._shardStreamCount = 0;
+    this.bossIntroTimer = 0;
     this.projectiles = [];
     this.deployables = [];
     this.pickups = [];
@@ -903,6 +1061,7 @@
     this.slashArcs = [];
     this.floatingTexts = [];
     this.activePrompt = null;
+    this._emit('interact_prompt', null);
   };
 
   GameEngine.prototype._placePlayerAtSpawn = function (world) {
@@ -911,22 +1070,53 @@
     this.player.y = world.spawnY;
     this.player.vx = 0;
     this.player.vy = 0;
+    this.player.prevVy = 0;
     this.player.onGround = false;
+    this.player.wasOnGround = false;
     this.player.dashTimer = 0;
+    this.player.grappleState = null;
     this.player.attackSlot = null;
+    this.player.attackPhase = null;
+    this.player.swingPhase = 'none';
+    this.player.lungeOffsetX = 0;
+    this.player.lungeOffsetY = 0;
+    this.player.squashX = 1;
+    this.player.squashY = 1;
+    this.player.recoilX = 0;
+    this.player.recoilY = 0;
     this.player.state = 'IDLE_HOVER';
     for (var i = 0; i < this.player.ribbon.length; i++) {
-      this.player.ribbon[i].x = this.player.x - i * 6;
+      this.player.ribbon[i].x = this.player.x - i * 5;
       this.player.ribbon[i].y = this.player.y + 12;
       this.player.ribbon[i].ox = this.player.ribbon[i].x;
       this.player.ribbon[i].oy = this.player.ribbon[i].y;
     }
-    this.camera.x = Math.max(0, this.player.x - this.camera.w * 0.4);
-    this.camera.y = Math.max(0, this.player.y - this.camera.h * 0.55);
+    this.camera.x = clamp(this.player.x - this.camera.w * 0.4, 0, Math.max(0, world.width - this.camera.w));
+    this.camera.y = clamp(this.player.y - this.camera.h * 0.55, 0, Math.max(0, world.height - this.camera.h));
+  };
+
+  GameEngine.prototype._addDoor = function (col, floorRow, roomIndex, kind) {
+    var door = {
+      uid: this.nextEntityId++,
+      x: col * TILE + 7,
+      y: (floorRow - 3) * TILE,
+      w: 18,
+      h: 96,
+      state: 'closed', // 'closed' | 'open' | 'smashed'
+      intact: true,
+      open: false,
+      kind: kind || 'wood_iron',
+      hp: 1,
+      openDir: 0,
+      shakeTimer: 0,
+      roomIndex: roomIndex || 0
+    };
+    this.doors.push(door);
+    return door;
   };
 
   // --------------------------------------------------------------------------
-  // Procedural Biome & Hub Generator
+  // Procedural Biome & Hub Generator (28-Row Multi-Tier + 7 Room Archetypes)
   // --------------------------------------------------------------------------
   GameEngine.prototype.generateBiome = function (biomeId, seed, sealTier) {
     this.biomeSeed = (seed >>> 0) || 1001;
@@ -946,15 +1136,22 @@
     var biome = this._getBiomeDef(biomeId);
     this.biome = biome;
     this.mode = 'combat';
+    this.fromBoss = false;
     this._setAmbient(biome.ambientType || 'wind', 0.65);
+
+    if (this.player) {
+      this.player.biomeKills = 0;
+      this.player.biomeBestStreak = 0;
+      this.player.biomeHitTaken = false;
+      this.player.biomeStartTime = this.runStats.elapsed;
+    }
 
     var rng = createRng(this.biomeSeed);
     var roomCount = clamp(biome.roomCount || 6, 5, 9);
     var roomW = 24; // tiles per room (768px)
-    var rows = 24;  // 768px tall
+    var rows = 28;  // 896px tall for rich multi-tier verticality
     var cols = roomCount * roomW + 4;
     var world = this._createEmptyWorld(cols, rows);
-    var floorRow = rows - 4;
 
     // Outer solid shell
     this._fillTiles(world, 0, 0, cols, 2, T_SOLID);
@@ -962,8 +1159,28 @@
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
 
-    // Base continuous stone floor with variation
-    this._fillTiles(world, 2, floorRow, cols - 4, 2, T_SOLID);
+    // Compute per-room variable elevation (floorRow steps -2, 0, +2 within 19..24)
+    var roomFloors = [];
+    var curFloor = 22;
+    for (var fi = 0; fi < roomCount; fi++) {
+      if (fi === 0) {
+        curFloor = 22;
+      } else if (fi === roomCount - 1) {
+        curFloor = clamp(curFloor, 20, 23);
+      } else {
+        var stepRoll = rng();
+        var delta = 0;
+        if (biome.id === 'clockwork_belfry') {
+          delta = stepRoll < 0.55 ? -2 : (stepRoll < 0.8 ? 0 : 2);
+        } else if (biome.id === 'flooded_foundry') {
+          delta = stepRoll < 0.50 ? 2 : (stepRoll < 0.8 ? 0 : -2);
+        } else {
+          delta = stepRoll < 0.34 ? -2 : (stepRoll < 0.67 ? 0 : 2);
+        }
+        curFloor = clamp(curFloor + delta, 19, 24);
+      }
+      roomFloors.push(curFloor);
+    }
 
     var tier = Math.max(1, biome.tier || 1);
     var enemyTarget = clamp(12 + tier * 3 + (this.sealTier || 0) * 2, 12, 28);
@@ -975,8 +1192,9 @@
     var shrineRooms = [];
     var loreRooms = [];
     var cursedRoom = Math.max(2, Math.floor(roomCount * 0.65));
+    var secretRoom = Math.max(1, cursedRoom - 1);
+    if (secretRoom === cursedRoom) secretRoom = 1;
 
-    // Distribute landmarks across rooms (skip room 0 = entry, last room = exit)
     for (var ri = 1; ri < roomCount - 1; ri++) {
       if (ri === 1 || ri === Math.floor(roomCount / 2) || (roomCount >= 7 && ri === roomCount - 2)) {
         virtueRooms.push(ri);
@@ -993,14 +1211,20 @@
 
     for (var rIdx = 0; rIdx < roomCount; rIdx++) {
       var rx = 2 + rIdx * roomW;
+      var floorRow = roomFloors[rIdx];
       var roomKind = rIdx === 0 ? 'entry' : (rIdx === roomCount - 1 ? 'exit' : 'combat');
+
+      // Fill solid foundation from floorRow down to bottom of map
+      this._fillTiles(world, rx, floorRow, roomW, rows - floorRow, T_SOLID);
+
       world.rooms.push({
         id: 'room_' + rIdx,
         index: rIdx,
         x: rx * TILE,
         y: 2 * TILE,
         w: roomW * TILE,
-        h: (rows - 4) * TILE,
+        h: (floorRow - 2) * TILE,
+        floorRow: floorRow,
         kind: roomKind,
         visited: rIdx === 0
       });
@@ -1012,72 +1236,205 @@
         world.banners.push({ x: (rx + 12) * TILE, y: 3 * TILE, color: biome.palette.accent, length: 84 + Math.floor(rng() * 40) });
       }
 
-      // Room doorway pillar separator (with wide passable opening)
+      // Room doorway divider + Smashable Iron-Banded Door
       if (rIdx > 0) {
-        this._fillTiles(world, rx, 2, 1, floorRow - 7, T_SOLID);
+        var prevFloor = roomFloors[rIdx - 1];
+        var doorFloor = Math.min(prevFloor, floorRow);
+        // Solid wall above doorway (leaves 3-tile tall doorway: doorFloor-3 .. doorFloor-1)
+        this._fillTiles(world, rx, 2, 1, Math.max(1, doorFloor - 5), T_SOLID);
+        // Step platform if elevation changed between adjacent rooms
+        if (prevFloor > floorRow) {
+          this._fillTiles(world, rx - 3, floorRow + 1, 3, 1, T_PLATFORM);
+        } else if (floorRow > prevFloor) {
+          this._fillTiles(world, rx + 1, prevFloor, 3, 1, T_PLATFORM);
+        }
+        this._addDoor(rx, doorFloor, rIdx, 'wood_iron');
       }
 
-      // Entry room: safe landing + first sign
+      // Entry room: safe landing + intro platform
       if (rIdx === 0) {
         world.spawnX = (rx + 4) * TILE;
         world.spawnY = (floorRow - 2) * TILE;
-        // Intro elevated platform for quick movement feel
         this._fillTiles(world, rx + 11, floorRow - 3, 7, 1, T_PLATFORM);
         continue;
       }
 
-      // Procedural room templates (Dead Cells-style platforming clearances)
-      var archetype = Math.floor(rng() * 4);
-      if (rIdx === cursedRoom) archetype = 4; // secret plunge-floor cellar
+      // Pick one of 7 Grounded Room Archetypes
+      var archetype;
+      if (rIdx === cursedRoom) {
+        archetype = 4; // sealed_plunge_cellar
+      } else if (rIdx === secretRoom && rIdx < roomCount - 1) {
+        archetype = 5; // cracked_wall_secret
+      } else {
+        var poolArch = [0, 1, 2, 3, 6];
+        archetype = poolArch[Math.floor(rng() * poolArch.length)];
+      }
+
+      // Validated grounded anchor points & enemy spawn positions (zero floating!)
+      var anchors = {
+        virtue: { x: (rx + 12) * TILE, y: floorRow * TILE },
+        shrine: { x: (rx + 17) * TILE, y: floorRow * TILE },
+        lore: { x: (rx + 5) * TILE, y: floorRow * TILE },
+        cursed: { x: (rx + 12) * TILE, y: floorRow * TILE }
+      };
+      var enemySpawns = [];
 
       if (archetype === 0) {
-        // Tiered Courtyard: 2 mid platforms + 1 upper bridge
+        // 0: dual_route — Upper rafter bridge + lower hall with interior Smashable Door
+        this._fillTiles(world, rx + 3, floorRow - 3, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 6, floorRow - 6, 12, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 17, floorRow - 3, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 12, floorRow - 6, 1, 3, T_SOLID);
+        this._addDoor(rx + 12, floorRow, rIdx, 'wood_iron');
+        anchors.virtue = { x: (rx + 12) * TILE, y: (floorRow - 6) * TILE };
+        anchors.shrine = { x: (rx + 18) * TILE, y: floorRow * TILE };
+        anchors.lore = { x: (rx + 6) * TILE, y: floorRow * TILE };
+        enemySpawns = [
+          { x: (rx + 7) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 15) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 10) * TILE, y: (floorRow - 6) * TILE, elevated: true },
+          { x: (rx + 15) * TILE, y: (floorRow - 6) * TILE, elevated: true },
+          { x: (rx + 19) * TILE, y: (floorRow - 3) * TILE, elevated: true }
+        ];
+      } else if (archetype === 1) {
+        // 1: wall_shaft — 4T vertical wall-jump shaft + flanking ledges + high Virtue balcony
+        this._fillTiles(world, rx + 8, floorRow - 8, 1, 5, T_SOLID);
+        this._fillTiles(world, rx + 13, floorRow - 8, 1, 5, T_SOLID);
+        this._fillTiles(world, rx + 3, floorRow - 3, 5, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 14, floorRow - 4, 6, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 7, floorRow - 9, 8, 1, T_PLATFORM);
+        anchors.virtue = { x: (rx + 11) * TILE, y: (floorRow - 9) * TILE };
+        anchors.shrine = { x: (rx + 17) * TILE, y: (floorRow - 4) * TILE };
+        anchors.lore = { x: (rx + 5) * TILE, y: floorRow * TILE };
+        enemySpawns = [
+          { x: (rx + 5) * TILE, y: (floorRow - 3) * TILE, elevated: true },
+          { x: (rx + 16) * TILE, y: (floorRow - 4) * TILE, elevated: true },
+          { x: (rx + 10) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 18) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 12) * TILE, y: (floorRow - 9) * TILE, elevated: true }
+        ];
+      } else if (archetype === 2) {
+        // 2: hazard_basin — Recessed Water Pool (or Rain Puddle) or Spike Pit + overhead bridge
+        this._fillTiles(world, rx + 3, floorRow - 2, 4, 2, T_SOLID);
+        this._fillTiles(world, rx + 16, floorRow - 2, 4, 2, T_SOLID);
+        this._fillTiles(world, rx + 8, floorRow - 5, 7, 1, T_PLATFORM);
+        var useWater = biome.hasWater || (biome.ambientType === 'rain' && rng() < 0.45);
+        if (useWater) {
+          this._fillTiles(world, rx + 8, floorRow, 7, 1, T_WATER);
+        } else {
+          this._fillTiles(world, rx + 9, floorRow - 1, 4, 1, T_SPIKE);
+        }
+        anchors.virtue = { x: (rx + 11) * TILE, y: (floorRow - 5) * TILE };
+        anchors.shrine = { x: (rx + 18) * TILE, y: (floorRow - 2) * TILE };
+        anchors.lore = { x: (rx + 5) * TILE, y: (floorRow - 2) * TILE };
+        enemySpawns = [
+          { x: (rx + 5) * TILE, y: (floorRow - 2) * TILE, elevated: false },
+          { x: (rx + 11) * TILE, y: (floorRow - 5) * TILE, elevated: true },
+          { x: (rx + 17) * TILE, y: (floorRow - 2) * TILE, elevated: false },
+          { x: (rx + 21) * TILE, y: floorRow * TILE, elevated: false }
+        ];
+      } else if (archetype === 3) {
+        // 3: belfry_tiers — 3 staggered catwalk tiers (-3, -6, -9) for aerial combos & plunges
         this._fillTiles(world, rx + 3, floorRow - 3, 6, 1, T_PLATFORM);
         this._fillTiles(world, rx + 14, floorRow - 3, 6, 1, T_PLATFORM);
         this._fillTiles(world, rx + 8, floorRow - 6, 8, 1, T_PLATFORM);
-      } else if (archetype === 1) {
-        // Wall-Jump Shaft & High Balcony
-        this._fillTiles(world, rx + 7, floorRow - 8, 1, 6, T_SOLID);
-        this._fillTiles(world, rx + 12, floorRow - 8, 1, 6, T_SOLID);
-        this._fillTiles(world, rx + 2, floorRow - 4, 5, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 13, floorRow - 6, 8, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 7, floorRow - 9, 6, 1, T_PLATFORM);
-      } else if (archetype === 2) {
-        // Stepped Battlements + Optional Water Pool or Spike Pit
-        this._fillTiles(world, rx + 4, floorRow - 2, 4, 2, T_SOLID);
-        this._fillTiles(world, rx + 15, floorRow - 3, 4, 3, T_SOLID);
-        this._fillTiles(world, rx + 9, floorRow - 5, 6, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 10, floorRow - 9, 6, 1, T_PLATFORM);
         if (biome.hasWater) {
-          this._fillTiles(world, rx + 8, floorRow, 7, 1, T_WATER);
-        } else if (rng() < 0.55) {
-          this._fillTiles(world, rx + 9, floorRow - 1, 3, 1, T_SPIKE);
+          this._fillTiles(world, rx + 6, floorRow, 11, 1, T_WATER);
         }
-      } else if (archetype === 3) {
-        // Belfry Bridges (great for vertical aerial combat)
-        this._fillTiles(world, rx + 3, floorRow - 3, 5, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 10, floorRow - 5, 5, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 16, floorRow - 3, 5, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 7, floorRow - 8, 10, 1, T_PLATFORM);
-        if (biome.hasWater) {
-          this._fillTiles(world, rx + 5, floorRow, 12, 1, T_WATER);
-        }
-      } else {
-        // Cursed Vault Alcove with Breakable Plunge Floor!
-        this._fillTiles(world, rx + 4, floorRow - 4, 16, 1, T_SOLID);
+        anchors.virtue = { x: (rx + 13) * TILE, y: (floorRow - 9) * TILE };
+        anchors.shrine = { x: (rx + 17) * TILE, y: (floorRow - 3) * TILE };
+        anchors.lore = { x: (rx + 5) * TILE, y: (floorRow - 3) * TILE };
+        enemySpawns = [
+          { x: (rx + 6) * TILE, y: (floorRow - 3) * TILE, elevated: true },
+          { x: (rx + 17) * TILE, y: (floorRow - 3) * TILE, elevated: true },
+          { x: (rx + 11) * TILE, y: (floorRow - 6) * TILE, elevated: true },
+          { x: (rx + 10) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 15) * TILE, y: floorRow * TILE, elevated: false }
+        ];
+      } else if (archetype === 4) {
+        // 4: sealed_plunge_cellar — Truly sealed Cursed Vault! Must Plunge through T_BREAKABLE roof!
+        this._fillTiles(world, rx + 4, floorRow - 4, 15, 1, T_SOLID);
         this._fillTiles(world, rx + 10, floorRow - 4, 4, 1, T_BREAKABLE);
-        this._fillTiles(world, rx + 2, floorRow - 2, 2, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 20, floorRow - 2, 2, 1, T_PLATFORM);
+        // Solid side walls sealing the cellar until you plunge in (right exit sealed by Smashable Door)
+        this._fillTiles(world, rx + 4, floorRow - 4, 1, 4, T_SOLID);
+        this._fillTiles(world, rx + 18, floorRow - 4, 1, 1, T_SOLID);
+        this._addDoor(rx + 18, floorRow, rIdx, 'wood_iron');
+        // Access platforms to climb onto the cellar roof
+        this._fillTiles(world, rx + 1, floorRow - 2, 3, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 19, floorRow - 2, 3, 1, T_PLATFORM);
         this._fillTiles(world, rx + 8, floorRow - 7, 8, 1, T_PLATFORM);
+        anchors.cursed = { x: (rx + 11) * TILE, y: floorRow * TILE };
+        anchors.virtue = { x: (rx + 12) * TILE, y: (floorRow - 7) * TILE };
+        anchors.shrine = { x: (rx + 16) * TILE, y: (floorRow - 4) * TILE };
+        anchors.lore = { x: (rx + 6) * TILE, y: (floorRow - 4) * TILE };
+        enemySpawns = [
+          { x: (rx + 7) * TILE, y: (floorRow - 4) * TILE, elevated: true },
+          { x: (rx + 15) * TILE, y: (floorRow - 4) * TILE, elevated: true },
+          { x: (rx + 11) * TILE, y: (floorRow - 7) * TILE, elevated: true },
+          { x: (rx + 21) * TILE, y: floorRow * TILE, elevated: false }
+        ];
+      } else if (archetype === 5) {
+        // 5: cracked_wall_secret — Hidden treasure alcove behind 3 vertical T_BREAKABLE_WALL tiles!
+        this._fillTiles(world, rx + 3, floorRow - 3, 6, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 9, floorRow - 6, 6, 1, T_PLATFORM);
+        // Secret stone enclosure on right side of room (cols rx+16 .. rx+21)
+        this._fillTiles(world, rx + 16, floorRow - 4, 6, 1, T_SOLID);
+        this._fillTiles(world, rx + 21, floorRow - 4, 1, 4, T_SOLID);
+        // 3-tile vertical cracked breakable wall blocking entry at rx+16
+        this._fillTiles(world, rx + 16, floorRow - 3, 1, 3, T_BREAKABLE_WALL);
+        // Secret treasure inside!
+        var secretOffer = this._rollRandomRelicOffer(rng, tier + 1);
+        secretOffer.cost = 0;
+        this.interactables.push({
+          id: 'secret_shrine_' + rIdx,
+          kind: 'relic_pickup',
+          x: (rx + 19) * TILE,
+          y: floorRow * TILE,
+          label: 'Hidden Vault: ' + secretOffer.item.name,
+          sublabel: secretOffer.slot.toUpperCase(),
+          cost: 0,
+          offer: secretOffer,
+          used: false
+        });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: 75 + tier * 25, x: (rx + 18) * TILE, y: (floorRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: 8 + tier * 3, x: (rx + 19.5) * TILE, y: (floorRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+        anchors.virtue = { x: (rx + 12) * TILE, y: (floorRow - 6) * TILE };
+        anchors.shrine = { x: (rx + 6) * TILE, y: (floorRow - 3) * TILE };
+        anchors.lore = { x: (rx + 5) * TILE, y: floorRow * TILE };
+        enemySpawns = [
+          { x: (rx + 6) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 12) * TILE, y: floorRow * TILE, elevated: false },
+          { x: (rx + 6) * TILE, y: (floorRow - 3) * TILE, elevated: true },
+          { x: (rx + 12) * TILE, y: (floorRow - 6) * TILE, elevated: true }
+        ];
+      } else {
+        // 6: armory_barricade — Twin Smashable Doors framing central raised dais
+        this._fillTiles(world, rx + 8, floorRow - 2, 8, 2, T_SOLID);
+        this._fillTiles(world, rx + 7, floorRow - 6, 1, 3, T_SOLID);
+        this._fillTiles(world, rx + 16, floorRow - 6, 1, 3, T_SOLID);
+        this._fillTiles(world, rx + 7, floorRow - 6, 10, 1, T_PLATFORM);
+        this._addDoor(rx + 7, floorRow, rIdx, 'wood_iron');
+        this._addDoor(rx + 16, floorRow, rIdx, 'wood_iron');
+        anchors.virtue = { x: (rx + 12) * TILE, y: (floorRow - 6) * TILE };
+        anchors.shrine = { x: (rx + 12) * TILE, y: (floorRow - 2) * TILE };
+        anchors.lore = { x: (rx + 4) * TILE, y: floorRow * TILE };
+        enemySpawns = [
+          { x: (rx + 10) * TILE, y: (floorRow - 2) * TILE, elevated: false },
+          { x: (rx + 14) * TILE, y: (floorRow - 2) * TILE, elevated: false },
+          { x: (rx + 12) * TILE, y: (floorRow - 6) * TILE, elevated: true },
+          { x: (rx + 19) * TILE, y: floorRow * TILE, elevated: false }
+        ];
       }
 
-      // Populate Interactables in this room
+      // Populate Grounded Interactables in this room
       if (virtueRooms.indexOf(rIdx) !== -1) {
         this.interactables.push({
           id: 'virtue_' + rIdx,
           kind: 'virtue_pick',
-          x: (rx + 11) * TILE,
-          y: (floorRow - 6) * TILE,
-          label: 'Virtue Pedestal',
+          x: anchors.virtue.x,
+          y: anchors.virtue.y,
+          label: 'VIRTUE',
           sublabel: 'Temper / Acuity / Bastion',
           used: false
         });
@@ -1089,9 +1446,9 @@
         this.interactables.push({
           id: 'shrine_' + rIdx,
           kind: 'relic_pickup',
-          x: (rx + 17) * TILE,
-          y: floorRow * TILE,
-          label: isShop ? 'Oath Forge Pedestal (' + offer.cost + 'g)' : 'Oath Shrine: ' + offer.item.name,
+          x: anchors.shrine.x,
+          y: anchors.shrine.y,
+          label: isShop ? offer.item.name + ' (' + offer.cost + 'g)' : offer.item.name,
           sublabel: offer.slot.toUpperCase(),
           cost: isShop ? offer.cost : 0,
           offer: offer,
@@ -1105,9 +1462,9 @@
           this.interactables.push({
             id: 'lore_' + tablet.id + '_' + rIdx,
             kind: 'lore_tablet',
-            x: (rx + 5) * TILE,
-            y: floorRow * TILE,
-            label: 'Etched Lore Tablet',
+            x: anchors.lore.x,
+            y: anchors.lore.y,
+            label: 'TABLET',
             sublabel: tablet.title || 'Inscription',
             tablet: tablet,
             used: false
@@ -1121,28 +1478,36 @@
         this.interactables.push({
           id: 'cursed_vault_' + rIdx,
           kind: 'cursed_vault',
-          x: (rx + 12) * TILE,
-          y: floorRow * TILE,
-          label: 'Cursed Vault (5-Kill Oath)',
-          sublabel: 'High-Tier Relic + Virtue',
+          x: anchors.cursed.x,
+          y: anchors.cursed.y,
+          label: 'CURSED VAULT',
+          sublabel: '5-Kill Oath',
           offer: cursedOffer,
           used: false
         });
       }
 
-      // Spawn enemies in combat rooms
-      if (rIdx > 0) {
+      // Spawn enemies strictly at validated grounded spawn points
+      if (rIdx > 0 && enemySpawns.length) {
         var roomsLeft = roomCount - rIdx;
         var remaining = Math.max(0, enemyTarget - spawnedEnemies);
-        var countHere = roomsLeft <= 1 ? remaining : clamp(Math.round(remaining / roomsLeft + (rng() - 0.35)), 2, 5);
+        var countHere = roomsLeft <= 1 ? remaining : clamp(Math.round(remaining / roomsLeft + (rng() - 0.35)), 2, Math.min(5, enemySpawns.length));
         for (var e = 0; e < countHere; e++) {
+          var sp = enemySpawns[e % enemySpawns.length];
           var enemyType = enemyPool[Math.floor(rng() * enemyPool.length)];
-          var ex = (rx + 4 + Math.floor(rng() * (roomW - 8))) * TILE;
-          var ey = (floorRow - 1) * TILE - 10;
-          if (e % 2 === 1 && archetype !== 4) {
-            ey = (floorRow - 4) * TILE - 10;
+          var enemy = this._createEnemy(enemyType, sp.x, sp.y - 44, tier, rng);
+          var isHover = enemy.aiType === 'hover_censer' || enemy.aiType === 'support_obelisk';
+          if (isHover) {
+            enemy.y = sp.y - TILE * 3 - enemy.h * 0.5;
+            enemy.homeY = enemy.y;
+          } else {
+            enemy.y = sp.y - enemy.h;
           }
-          this.enemies.push(this._createEnemy(enemyType, ex, ey, tier, rng));
+          // Slight horizontal jitter when reusing spawn points
+          if (e >= enemySpawns.length) {
+            enemy.x = clamp(enemy.x + (e % 2 === 0 ? 28 : -28), (rx + 2) * TILE, (rx + roomW - 3) * TILE);
+          }
+          this.enemies.push(enemy);
           spawnedEnemies++;
         }
       }
@@ -1155,8 +1520,8 @@
           kind: 'biome_exit',
           x: (rx + roomW - 5) * TILE,
           y: floorRow * TILE,
-          label: hasBoss ? 'Boss Sanctum Gate' : 'Transition Sanctuary Gate',
-          sublabel: hasBoss ? 'Confront the Guardian' : 'Grand Forge & Next Route',
+          label: hasBoss ? 'BOSS GATE' : 'PASSAGE',
+          sublabel: hasBoss ? 'Guardian Arena' : 'Sanctuary Between Spires',
           targetType: hasBoss ? 'boss' : 'transition',
           bossId: biome.bossId || null,
           used: false
@@ -1170,24 +1535,31 @@
     return this.getState();
   };
 
+  // --------------------------------------------------------------------------
+  // Upgraded Monument Hub (68x20 with Sparring Pillar, 2 Racks & Practice Door)
+  // --------------------------------------------------------------------------
   GameEngine.prototype._generateMonumentHub = function () {
+    this._resetEntities();
     this.biome = this._getBiomeDef('monument_hub');
     this.mode = 'hub';
     this._setAmbient('wind', 0.45);
 
-    var cols = 56;
-    var rows = 18;
+    var cols = 68;
+    var rows = 20;
     var world = this._createEmptyWorld(cols, rows);
-    var floorRow = rows - 3;
+    var floorRow = rows - 3; // 17
 
     this._fillTiles(world, 0, 0, cols, 2, T_SOLID);
     this._fillTiles(world, 0, floorRow, cols, 3, T_SOLID);
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
 
-    // Practice platforms for testing jumps/wall-impale in hub
-    this._fillTiles(world, 18, floorRow - 3, 6, 1, T_PLATFORM);
-    this._fillTiles(world, 28, floorRow - 5, 6, 1, T_PLATFORM);
+    // Practice mezzanine + Wall-Impale pillar + Smashable Practice Door
+    this._fillTiles(world, 18, floorRow - 3, 7, 1, T_PLATFORM);
+    this._fillTiles(world, 29, floorRow - 5, 7, 1, T_PLATFORM);
+    this._fillTiles(world, 44, floorRow - 7, 1, 5, T_SOLID);
+    this._fillTiles(world, 56, 2, 1, floorRow - 5, T_SOLID);
+    this._addDoor(56, floorRow, 0, 'wood_iron');
 
     world.rooms.push({
       id: 'hub_courtyard',
@@ -1196,6 +1568,7 @@
       y: 2 * TILE,
       w: (cols - 4) * TILE,
       h: (rows - 5) * TILE,
+      floorRow: floorRow,
       kind: 'hub',
       visited: true
     });
@@ -1205,72 +1578,158 @@
       world.banners.push({ x: (tx + 3) * TILE, y: 2 * TILE, color: '#9e2b2b', length: 92 });
     }
 
-    world.spawnX = 7 * TILE;
+    world.spawnX = 9 * TILE;
     world.spawnY = (floorRow - 2) * TILE;
 
-    var rng = createRng(99);
-    var starterOffer = this._rollRandomRelicOffer(rng, 1, 'primary');
+    var rng = createRng(99 + (this.metaSave.emberShards || 0));
+    var starterStanceOffer = this._rollRandomRelicOffer(rng, 1, 'primary');
+    starterStanceOffer.cost = 0;
+    var starterRelicOffer = this._rollRandomRelicOffer(rng, 1, rng() < 0.5 ? 'secondary' : 'skill');
+    starterRelicOffer.cost = 0;
+
+    // Iron Sparring Pillar (infinite-HP non-living target dummy!)
+    var pillarX = 16 * TILE;
+    var pillarY = floorRow * TILE - 56;
+    this.enemies.push({
+      uid: this.nextEntityId++,
+      id: 'sparring_pillar',
+      name: 'Iron Sparring Pillar',
+      isDummy: true,
+      isElite: false,
+      aiType: 'sparring_pillar',
+      x: pillarX - 14,
+      y: pillarY,
+      w: 28,
+      h: 56,
+      vx: 0,
+      vy: 0,
+      facing: -1,
+      onGround: true,
+      inWater: false,
+      hp: 999999,
+      maxHp: 999999,
+      damage: 0,
+      speed: 0,
+      range: 0,
+      telegraphDur: 0.5,
+      telegraphMax: 0.5,
+      telegraphProgress: 0,
+      parryGlint: false,
+      attackProgress: 0,
+      attackCooldown: 99,
+      xpShards: 0,
+      gold: 0,
+      color: '#9aa8bd',
+      shieldFront: false,
+      shieldedByObelisk: 0,
+      state: 'idle',
+      stateTimer: 99,
+      attackFired: false,
+      cooldownTimer: 99,
+      patrolDir: 1,
+      statuses: this._createStatusBag(),
+      staggerTimer: 0,
+      hurtFlash: 0,
+      hitFlash: 0,
+      squashX: 1,
+      squashY: 1,
+      recoilX: 0,
+      recoilY: 0,
+      lungeTrail: [],
+      aimAngle: 0,
+      angle: 0,
+      breach: 0,
+      maxBreach: 120,
+      stagger: 0,
+      maxStagger: 120,
+      superArmor: false,
+      shieldLinkUid: null,
+      dead: false
+    });
 
     this.interactables = [
       {
         id: 'hub_monument',
-        kind: 'lore_tablet',
+        kind: 'monument',
         x: 6 * TILE,
         y: floorRow * TILE,
-        label: 'The Fallen Knight\'s Monument',
+        label: 'MONUMENT',
         sublabel: 'Read Inscription',
         tablet: {
           id: 'monument_intro',
           title: 'The Broken Oath',
-          text: 'Here stood an oathbound blade when the Iron Edict fell. No voice remains — only forged steel, a tattered crimson ribbon, and the ascent through the Citadel.'
+          lines: [
+            'Here stood an oathbound blade when the Iron Edict fell.',
+            'No voice remains — only forged steel, a tattered crimson ribbon, and the ascent through the Citadel.'
+          ]
         },
         used: false
       },
       {
+        id: 'hub_sparring_pillar',
+        kind: 'sparring_pillar',
+        x: pillarX,
+        y: floorRow * TILE,
+        label: 'SPARRING PILLAR',
+        sublabel: 'Test Stances',
+        used: true // non-interactable marker so renderer draws pillar base without blocking prompts
+      },
+      {
         id: 'hub_reforge',
         kind: 'forge',
-        x: 14 * TILE,
+        x: 24 * TILE,
         y: floorRow * TILE,
-        label: 'Reforge Pedestal',
-        sublabel: 'Customize Blade & Ribbon',
+        label: 'SWORD FORGE',
+        sublabel: 'Customize Blade',
         used: false
       },
       {
         id: 'hub_grand_forge',
         kind: 'grand_forge',
-        x: 22 * TILE,
+        x: 32 * TILE,
         y: floorRow * TILE,
-        label: 'Grand Forge',
-        sublabel: 'Permanent Ember Upgrades',
+        label: 'GRAND FORGE',
+        sublabel: 'Ember Upgrades',
         used: false
       },
       {
         id: 'hub_seal_pedestal',
         kind: 'seal_select',
-        x: 30 * TILE,
+        x: 40 * TILE,
         y: floorRow * TILE,
-        label: 'Sovereign Seal Pedestal',
-        sublabel: 'Current: ' + this.sealTier + 'S (Unlocked: ' + (this.metaSave.maxSealUnlocked || 0) + 'S)',
+        label: 'SEAL ' + this.sealTier + 'S',
+        sublabel: 'Unlocked: ' + (this.metaSave.maxSealUnlocked || 0) + 'S',
         used: false
       },
       {
-        id: 'hub_starter_rack',
+        id: 'hub_starter_rack_1',
         kind: 'relic_pickup',
-        x: 38 * TILE,
+        x: 47 * TILE,
         y: floorRow * TILE,
-        label: 'Starter Weapon Rack',
-        sublabel: starterOffer.item.name,
+        label: starterStanceOffer.item.name,
+        sublabel: 'STANCE',
         cost: 0,
-        offer: starterOffer,
+        offer: starterStanceOffer,
+        used: false
+      },
+      {
+        id: 'hub_starter_rack_2',
+        kind: 'relic_pickup',
+        x: 51 * TILE,
+        y: floorRow * TILE,
+        label: starterRelicOffer.item.name,
+        sublabel: starterRelicOffer.slot.toUpperCase(),
+        cost: 0,
+        offer: starterRelicOffer,
         used: false
       },
       {
         id: 'hub_citadel_gate',
         kind: 'biome_exit',
-        x: 49 * TILE,
+        x: 62 * TILE,
         y: floorRow * TILE,
-        label: 'Iron Citadel Gate',
-        sublabel: 'Begin Ascent (Shattered Battlements)',
+        label: 'CITADEL GATE',
+        sublabel: 'Begin Ascent',
         targetType: 'start_run',
         used: false
       }
@@ -1282,7 +1741,11 @@
     return this.getState();
   };
 
+  // --------------------------------------------------------------------------
+  // Physical Walk-Through Passage Chamber (90x18 — 4 Physical Zones, ZERO Modal)
+  // --------------------------------------------------------------------------
   GameEngine.prototype._generateTransitionRoom = function (fromBiomeId) {
+    this._resetEntities();
     this.prevBiomeId = fromBiomeId;
     var prevBiome = this._getBiomeDef(fromBiomeId);
     this.biome = {
@@ -1291,34 +1754,31 @@
       tier: prevBiome.tier,
       nextBiomes: prevBiome.nextBiomes || ['great_armory'],
       palette: prevBiome.palette,
-      ambientType: 'foundry',
+      ambientType: 'passage',
       hasWater: false
     };
     this.mode = 'transition';
-    this._setAmbient('foundry', 0.4);
+    this._setAmbient('passage', 0.5);
 
-    // Refill flasks per Seal Tier rules
-    if (this.player) {
-      var sealCfg = this._getSealConfig(this.sealTier);
-      if (sealCfg.flaskRefill === 'full') {
-        this.player.flasks = this.player.maxFlasks;
-        this.player.hp = this.player.maxHp;
-      } else if (sealCfg.flaskRefill === 'two') {
-        this.player.flasks = Math.min(this.player.maxFlasks, this.player.flasks + 2);
-      } else if (sealCfg.flaskRefill === 'one') {
-        this.player.flasks = Math.min(this.player.maxFlasks, this.player.flasks + 1);
-      }
-    }
-
-    var cols = 48;
-    var rows = 17;
+    var cols = 90;
+    var rows = 18;
     var world = this._createEmptyWorld(cols, rows);
-    var floorRow = rows - 3;
+    var floorRow = rows - 3; // 15
 
     this._fillTiles(world, 0, 0, cols, 2, T_SOLID);
     this._fillTiles(world, 0, floorRow, cols, 3, T_SOLID);
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
+
+    // Zone 1: Dual Reward Vault alcoves (upper-stepped or side-by-side gated bays)
+    // Bay A (Timed Vault): cols 12..18, door at col 12
+    this._fillTiles(world, 12, 2, 1, floorRow - 5, T_SOLID);
+    this._fillTiles(world, 18, 2, 1, floorRow - 5, T_SOLID);
+    this._fillTiles(world, 12, floorRow - 5, 7, 1, T_SOLID);
+    // Bay B (Kill-Streak Vault): cols 21..27, door at col 21
+    this._fillTiles(world, 21, 2, 1, floorRow - 5, T_SOLID);
+    this._fillTiles(world, 27, 2, 1, floorRow - 5, T_SOLID);
+    this._fillTiles(world, 21, floorRow - 5, 7, 1, T_SOLID);
 
     world.rooms.push({
       id: 'transition_sanctuary',
@@ -1327,57 +1787,192 @@
       y: 2 * TILE,
       w: (cols - 4) * TILE,
       h: (rows - 5) * TILE,
+      floorRow: floorRow,
       kind: 'transition',
       visited: true
     });
 
-    for (var tx = 7; tx < cols - 5; tx += 9) {
+    for (var tx = 7; tx < cols - 4; tx += 9) {
       world.torches.push({ x: tx * TILE, y: (floorRow - 3) * TILE, color: '#f0b85b', radius: 145 });
     }
 
-    world.spawnX = 6 * TILE;
+    world.spawnX = 5 * TILE;
     world.spawnY = (floorRow - 2) * TILE;
 
-    this.interactables = [
-      {
-        id: 'trans_grand_forge',
-        kind: 'grand_forge',
-        x: 13 * TILE,
+    var tier = Math.max(1, prevBiome.tier || 1);
+    var data = getData();
+    var thresholds = (data.PASSAGE_THRESHOLDS && data.PASSAGE_THRESHOLDS[tier]) || {
+      kills: 15 + (tier - 1) * 5,
+      timeSec: 150 + (tier - 1) * 180
+    };
+    var rng = createRng((this.biomeSeed ^ 0x51a7) >>> 0);
+
+    var timedUnlocked = this.runStats.elapsed <= thresholds.timeSec;
+    var p = this.player;
+    var streakUnlocked = !!(p && (
+      (p.biomeBestStreak || 0) >= thresholds.kills ||
+      (p.killStreak || 0) >= thresholds.kills ||
+      ((p.biomeKills || 0) >= thresholds.kills && !p.biomeHitTaken)
+    ));
+
+    var mins = Math.floor(thresholds.timeSec / 60);
+    var secs = thresholds.timeSec % 60;
+    var timeLabel = (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs;
+
+    // Physical Reward Doors (Zone 1)
+    this.interactables.push({
+      id: 'reward_door_timed',
+      kind: 'reward_door',
+      rewardType: 'timed',
+      x: 12 * TILE + 16,
+      y: floorRow * TILE,
+      unlocked: timedUnlocked,
+      opened: false,
+      reqText: timeLabel,
+      label: timedUnlocked ? 'TIMED VAULT' : 'LOCKED ' + timeLabel,
+      sublabel: timeLabel,
+      used: false
+    });
+
+    if (timedUnlocked) {
+      var timedOffer = this._rollRandomRelicOffer(rng, tier + 2);
+      timedOffer.cost = 0;
+      this.interactables.push({
+        id: 'timed_vault_relic',
+        kind: 'relic_pickup',
+        x: 15 * TILE,
         y: floorRow * TILE,
-        label: 'Grand Forge',
-        sublabel: 'Bank Ember Shards (' + (this.player ? this.player.emberShards : 0) + ')',
+        label: timedOffer.item.name,
+        sublabel: 'TIMED REWARD',
+        cost: 0,
+        offer: timedOffer,
         used: false
-      },
-      {
-        id: 'trans_oath_stone',
-        kind: 'oath_stone',
-        x: 22 * TILE,
+      });
+      this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: 20, x: 16.5 * TILE, y: (floorRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+      this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: 120, x: 14 * TILE, y: (floorRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+    }
+
+    this.interactables.push({
+      id: 'reward_door_streak',
+      kind: 'reward_door',
+      rewardType: 'streak',
+      x: 21 * TILE + 16,
+      y: floorRow * TILE,
+      unlocked: streakUnlocked,
+      opened: false,
+      reqText: thresholds.kills + ' KILLS',
+      label: streakUnlocked ? 'STREAK VAULT' : 'LOCKED ' + thresholds.kills,
+      sublabel: thresholds.kills + ' KILLS',
+      used: false
+    });
+
+    if (streakUnlocked) {
+      var streakOffer = this._rollRandomRelicOffer(rng, tier + 2);
+      streakOffer.cost = 0;
+      this.interactables.push({
+        id: 'streak_vault_relic',
+        kind: 'relic_pickup',
+        x: 24 * TILE,
         y: floorRow * TILE,
-        label: 'Oath Stone',
-        sublabel: 'Equip Oath Perks (' + (this.player ? this.player.oathPerks.length : 0) + '/3)',
+        label: streakOffer.item.name,
+        sublabel: 'STREAK REWARD',
+        cost: 0,
+        offer: streakOffer,
         used: false
-      },
-      {
-        id: 'trans_reforge_anvil',
-        kind: 'reforge_anvil',
-        x: 31 * TILE,
+      });
+      this.interactables.push({
+        id: 'streak_vault_virtue',
+        kind: 'virtue_pick',
+        x: 26 * TILE,
         y: floorRow * TILE,
-        label: 'Reforge Anvil',
-        sublabel: 'Reroll Forge Affixes',
+        label: 'VIRTUE',
+        sublabel: 'STREAK REWARD',
         used: false
-      },
-      {
-        id: 'trans_next_gate',
-        kind: 'biome_exit',
-        x: 42 * TILE,
+      });
+    }
+
+    // Zone 2: Physical Healing Fountain (honors Seal Tier — ZERO auto-heal on spawn!)
+    var sealCfg = this._getSealConfig(this.sealTier);
+    var fountainCharges = 0;
+    var fountainFull = false;
+    if (sealCfg.flaskRefill === 'full') {
+      fountainFull = true;
+      fountainCharges = 4;
+    } else if (sealCfg.flaskRefill === 'two') {
+      fountainCharges = 2;
+    } else if (sealCfg.flaskRefill === 'one') {
+      fountainCharges = 1;
+    } else if (sealCfg.flaskRefill === 'boss_only') {
+      fountainCharges = this.fromBoss ? 1 : 0;
+    }
+    var fountainDry = !fountainFull && fountainCharges <= 0;
+
+    this.interactables.push({
+      id: 'trans_healing_fountain',
+      kind: 'healing_fountain',
+      x: 35 * TILE,
+      y: floorRow * TILE,
+      charges: fountainCharges,
+      fullRefill: fountainFull,
+      dry: fountainDry,
+      label: fountainDry ? 'DRY BASIN' : 'FOUNTAIN',
+      sublabel: fountainDry ? (this.sealTier + 'S') : (fountainFull ? 'FULL' : '+' + fountainCharges + ' FLASK'),
+      used: false
+    });
+
+    // Zone 3: Forge & Oath Hall (Grand Forge auto-streams carried shards!)
+    this.interactables.push({
+      id: 'trans_grand_forge',
+      kind: 'grand_forge',
+      x: 46 * TILE,
+      y: floorRow * TILE,
+      pulseTimer: 0,
+      label: 'GRAND FORGE',
+      sublabel: 'Shards: ' + (p ? p.emberShards : 0),
+      used: false
+    });
+    this.interactables.push({
+      id: 'trans_oath_stone',
+      kind: 'oath_stone',
+      x: 54 * TILE,
+      y: floorRow * TILE,
+      label: 'OATH STONE',
+      sublabel: (p ? p.oathPerks.length : 0) + '/3',
+      used: false
+    });
+    this.interactables.push({
+      id: 'trans_reforge_anvil',
+      kind: 'reforge_anvil',
+      x: 62 * TILE,
+      y: floorRow * TILE,
+      flaskBought: false,
+      label: 'ANVIL',
+      sublabel: this.sealTier >= 4 ? 'Reforge / Flask' : 'Reforge',
+      used: false
+    });
+
+    // Zone 4: Separate Physical Biome Exit Doors (1 per nextBiome — ZERO route-picker modal!)
+    var nextList = Array.isArray(prevBiome.nextBiomes) && prevBiome.nextBiomes.length
+      ? prevBiome.nextBiomes
+      : ['great_armory'];
+    for (var ni = 0; ni < nextList.length; ni++) {
+      var nextDef = this._getBiomeDef(nextList[ni]);
+      var doorCol = nextList.length === 1 ? 77 : (73 + ni * 9);
+      var isLocked = (nextDef.sealRequired || 0) > this.sealTier;
+      this.interactables.push({
+        id: 'biome_door_' + nextDef.id,
+        kind: 'biome_door',
+        x: doorCol * TILE,
         y: floorRow * TILE,
-        label: 'Citadel Ascent Gate',
-        sublabel: 'Choose Next Biome',
-        targetType: 'choose_next',
-        nextBiomes: prevBiome.nextBiomes || ['great_armory'],
+        targetBiome: nextDef.id,
+        biomePalette: nextDef.palette,
+        locked: isLocked,
+        sealRequired: nextDef.sealRequired || 0,
+        label: nextDef.name,
+        sublabel: isLocked ? (nextDef.sealRequired + 'S SEAL') : ('TIER ' + (nextDef.tier || 1) + (nextDef.hasWater ? ' · WATER' : '')),
         used: false
-      }
-    ];
+      });
+    }
 
     this._rebuildWorldFeatures(world);
     this.world = world;
@@ -1386,7 +1981,11 @@
     return this.getState();
   };
 
+  // --------------------------------------------------------------------------
+  // Bespoke 5-Boss Arena Generator + 0.8s Boss Entrance Beat
+  // --------------------------------------------------------------------------
   GameEngine.prototype._generateBossArena = function (bossId, fromBiomeId) {
+    this._resetEntities();
     this.prevBiomeId = fromBiomeId;
     var parentBiome = this._getBiomeDef(fromBiomeId);
     var data = getData();
@@ -1399,15 +1998,17 @@
       nextBiomes: parentBiome.nextBiomes || [],
       palette: parentBiome.palette,
       ambientType: parentBiome.ambientType || 'belfry',
-      hasWater: false,
+      hasWater: bDef.id === 'crucible_maw',
       isBossArena: true
     };
     this.mode = 'boss';
+    this.fromBoss = true;
     this.runStats.flawlessBoss = true;
+    this.bossIntroTimer = 0.8;
     this._setAmbient(parentBiome.ambientType || 'belfry', 0.95);
 
-    var cols = 44;
-    var rows = 19;
+    var cols = bDef.id === 'astral_bell_heart' ? 48 : (bDef.id === 'tolling_belfry' ? 44 : 46);
+    var rows = (bDef.id === 'astrolabe_sovereign' || bDef.id === 'astral_bell_heart') ? 22 : 20;
     var world = this._createEmptyWorld(cols, rows);
     var floorRow = rows - 3;
 
@@ -1416,10 +2017,35 @@
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
 
-    // 3 tactical elevated one-way platforms
-    this._fillTiles(world, 8, floorRow - 4, 7, 1, T_PLATFORM);
-    this._fillTiles(world, 19, floorRow - 6, 6, 1, T_PLATFORM);
-    this._fillTiles(world, 29, floorRow - 4, 7, 1, T_PLATFORM);
+    // Bespoke Arena Geometry per Boss
+    if (bDef.id === 'tolling_belfry') {
+      // Cathedral Belfry: high central beam + twin side balconies
+      this._fillTiles(world, 7, floorRow - 4, 8, 1, T_PLATFORM);
+      this._fillTiles(world, cols - 15, floorRow - 4, 8, 1, T_PLATFORM);
+      this._fillTiles(world, Math.floor(cols * 0.5) - 4, floorRow - 7, 8, 1, T_PLATFORM);
+    } else if (bDef.id === 'crucible_maw') {
+      // Foundry Rail Pit: twin quench troughs + elevated foundry catwalks
+      this._fillTiles(world, 6, floorRow - 4, 10, 1, T_PLATFORM);
+      this._fillTiles(world, cols - 16, floorRow - 4, 10, 1, T_PLATFORM);
+      this._fillTiles(world, 12, floorRow, 5, 1, T_WATER);
+      this._fillTiles(world, cols - 17, floorRow, 5, 1, T_WATER);
+    } else if (bDef.id === 'astrolabe_sovereign') {
+      // Orbital Spire: symmetric 5-platform orbital array
+      this._fillTiles(world, 6, floorRow - 3, 7, 1, T_PLATFORM);
+      this._fillTiles(world, cols - 13, floorRow - 3, 7, 1, T_PLATFORM);
+      this._fillTiles(world, 12, floorRow - 6, 6, 1, T_PLATFORM);
+      this._fillTiles(world, cols - 18, floorRow - 6, 6, 1, T_PLATFORM);
+      this._fillTiles(world, Math.floor(cols * 0.5) - 3, floorRow - 9, 6, 1, T_PLATFORM);
+    } else if (bDef.id === 'edict_champion') {
+      // Mirror Duelist Sanctum: clean duelist floor + 2 low flank ledges
+      this._fillTiles(world, 7, floorRow - 4, 7, 1, T_PLATFORM);
+      this._fillTiles(world, cols - 14, floorRow - 4, 7, 1, T_PLATFORM);
+    } else {
+      // Astral Bell-Heart (5S True Sanctum): terraced celestial chamber
+      this._fillTiles(world, 6, floorRow - 4, 7, 1, T_PLATFORM);
+      this._fillTiles(world, cols - 13, floorRow - 4, 7, 1, T_PLATFORM);
+      this._fillTiles(world, Math.floor(cols * 0.5) - 5, floorRow - 7, 10, 1, T_PLATFORM);
+    }
 
     world.rooms.push({
       id: 'boss_arena_' + bDef.id,
@@ -1428,6 +2054,7 @@
       y: 2 * TILE,
       w: (cols - 4) * TILE,
       h: (rows - 5) * TILE,
+      floorRow: floorRow,
       kind: 'boss',
       visited: true
     });
@@ -1440,51 +2067,78 @@
     world.spawnY = (floorRow - 2) * TILE;
 
     var sealCfg = this._getSealConfig(this.sealTier);
-    var maxHp = Math.round((bDef.hp || 800) * (sealCfg.hpMult || 1.0));
+    var maxHp = Math.round((bDef.hp || 1200) * (sealCfg.hpMult || 1.0));
+    var isGroundedBoss = (bDef.id === 'crucible_maw' || bDef.id === 'edict_champion');
+    var bSize = bDef.size || 92;
+    var homeY = isGroundedBoss ? (floorRow * TILE - bSize) : ((floorRow - 5) * TILE);
+
     this.boss = {
       uid: this.nextEntityId++,
       id: bDef.id,
       name: bDef.name,
       subtitle: bDef.subtitle || '',
       x: (cols - 12) * TILE,
-      y: (floorRow - 4) * TILE,
-      w: bDef.size || 88,
-      h: bDef.size || 88,
+      y: homeY,
+      w: bSize,
+      h: bSize,
       vx: 0,
       vy: 0,
       facing: -1,
       hp: maxHp,
       maxHp: maxHp,
-      damage: Math.round((bDef.damage || 22) * (sealCfg.dmgMult || 1.0)),
+      damage: Math.round((bDef.damage || 26) * (sealCfg.dmgMult || 1.0)),
       phase: 1,
       maxPhases: bDef.phases || 2,
-      patterns: Array.isArray(bDef.patterns) && bDef.patterns.length ? bDef.patterns : ['bell_slam', 'sonic_ring'],
+      patterns: Array.isArray(bDef.patterns) && bDef.patterns.length ? bDef.patterns : ['pendulum_sweep', 'bell_slam_wave', 'sonic_rings', 'clapper_rain'],
       patternIndex: 0,
       state: 'idle', // 'idle' | 'telegraph' | 'attack' | 'recover'
-      stateTimer: 1.1,
+      stateTimer: 0.9,
       activePattern: null,
       telegraphTimer: 0,
+      telegraphMax: 0.62,
+      telegraphProgress: 0,
+      parryGlint: false,
+      attackProgress: 0,
+      attackDur: 0.72,
+      attackStep: 0,
       attackFired: false,
+      parryStance: false,
       shards: bDef.shards || 35,
       gold: bDef.gold || 200,
       color: bDef.color || '#d6a44b',
       statuses: this._createStatusBag(),
       staggerTimer: 0,
       hurtFlash: 0,
+      hitFlash: 0,
+      squashX: 1,
+      squashY: 1,
+      recoilX: 0,
+      recoilY: 0,
+      lungeTrail: [],
+      aimAngle: Math.PI,
+      angle: 0,
+      breach: 0,
+      maxBreach: 240,
+      stagger: 0,
+      maxStagger: 240,
+      breachDecayDelay: 0,
+      superArmor: false,
       dead: false,
-      homeY: (floorRow - 5) * TILE
+      homeY: homeY,
+      grounded: isGroundedBoss
     };
 
     this._rebuildWorldFeatures(world);
     this.world = world;
     this._placePlayerAtSpawn(world);
     this._sfx('boss_bell');
-    this._emit('toast', { text: bDef.name + ' — ' + (bDef.subtitle || 'Guardian'), kind: 'boss' });
+    this.screenShake = Math.max(this.screenShake, 8);
+    this._emit('toast', { text: bDef.name.toUpperCase(), kind: 'boss' });
     return this.getState();
   };
 
   // --------------------------------------------------------------------------
-  // Enemy & Loot Factories
+  // Enemy & Loot Factories (Normalized aiType + Breach/Poise + Animation Rig)
   // --------------------------------------------------------------------------
   GameEngine.prototype._createStatusBag = function () {
     return {
@@ -1502,6 +2156,7 @@
   GameEngine.prototype._createEnemy = function (enemyId, x, y, tier, rng) {
     var data = getData();
     var def = byId(data.ENEMIES, enemyId) || FALLBACK_ENEMIES[enemyId] || FALLBACK_ENEMIES.errant_halberd;
+    var aiType = normalizeAiType(def.aiType);
     var sealCfg = this._getSealConfig(this.sealTier);
     var isElite = (tier >= 1 && rng() < 0.16);
     var tierScale = 1 + (tier - 1) * 0.36;
@@ -1509,14 +2164,21 @@
     var dmg = Math.round((def.damage || 14) * 1.48 * (1 + (tier - 1) * 0.24) * (sealCfg.dmgMult || 1.0) * (isElite ? 1.28 : 1.0));
     var sz = (def.size || 34) + (isElite ? 6 : 0);
 
+    var baseBreach = (aiType === 'fast_flurry' || aiType === 'ranged_turret') ? 28
+      : (aiType === 'shielded' || aiType === 'wheel_roller' || aiType === 'support_obelisk') ? 70
+      : 45;
+    var maxBreach = Math.round(baseBreach * (isElite ? 1.65 : 1.0));
+    var telDur = Math.max(0.30, (def.telegraph || 0.44) * (isElite ? 0.84 : 0.94));
+
     return {
       uid: this.nextEntityId++,
       id: def.id,
       name: (isElite ? 'Elite ' : '') + def.name,
       isElite: isElite,
-      aiType: def.aiType || 'melee_lunge',
+      aiType: aiType,
       x: x,
       y: y,
+      homeY: y,
       w: sz,
       h: sz + 6,
       vx: 0,
@@ -1529,13 +2191,20 @@
       damage: dmg,
       speed: Math.round((def.speed || 120) * (isElite ? 1.24 : 1.14)),
       range: def.range || 76,
-      telegraphDur: Math.max(0.32, (def.telegraph || 0.44) * (isElite ? 0.84 : 0.94)),
+      telegraphDur: telDur,
+      telegraphMax: telDur,
+      telegraphProgress: 0,
+      parryGlint: false,
+      attackProgress: 0,
+      attackDur: 0.28,
+      attackStep: 0,
       attackCooldown: Math.max(0.55, (def.cooldown || 1.35) * (isElite ? 0.68 : 0.78)),
       xpShards: Math.round((def.xpShards || 3) * (isElite ? 2.6 : 1)),
       gold: Math.round((def.gold || 18) * (isElite ? 2.5 : 1)),
       color: isElite ? '#ff4058' : (def.color || '#9aa4b8'),
-      shieldFront: def.aiType === 'shielded' || def.id === 'shield_warden',
+      shieldFront: aiType === 'shielded' || def.id === 'shield_warden',
       shieldedByObelisk: 0,
+      shieldLinkUid: null,
       state: 'patrol', // 'patrol' | 'chase' | 'telegraph' | 'attack' | 'recover' | 'stagger'
       stateTimer: 0.6 + rng() * 1.0,
       attackFired: false,
@@ -1544,6 +2213,20 @@
       statuses: this._createStatusBag(),
       staggerTimer: 0,
       hurtFlash: 0,
+      hitFlash: 0,
+      squashX: 1,
+      squashY: 1,
+      recoilX: 0,
+      recoilY: 0,
+      lungeTrail: [],
+      aimAngle: 0,
+      angle: 0,
+      breach: 0,
+      maxBreach: maxBreach,
+      stagger: 0,
+      maxStagger: maxBreach,
+      breachDecayDelay: 0,
+      superArmor: false,
       dead: false
     };
   };
@@ -1585,16 +2268,20 @@
       return {
         id: 'lore_' + biomeId,
         title: 'Etched Stone',
-        text: 'The banners tore before the wall broke. Only steel remembers the vow.'
+        lines: ['The banners tore before the wall broke. Only steel remembers the vow.']
       };
     }
     var discovered = this.metaSave.discoveredLore || [];
     var unseen = all.filter(function (t) {
-      var matchBiome = !t.biome || t.biome === biomeId;
+      var tb = t.biomeId || t.biome;
+      var matchBiome = !tb || tb === biomeId;
       return matchBiome && discovered.indexOf(t.id) === -1;
     });
     if (unseen.length) return unseen[Math.floor(rng() * unseen.length)];
-    var matching = all.filter(function (t) { return !t.biome || t.biome === biomeId; });
+    var matching = all.filter(function (t) {
+      var tb = t.biomeId || t.biome;
+      return !tb || tb === biomeId;
+    });
     if (matching.length) return matching[Math.floor(rng() * matching.length)];
     return all[Math.floor(rng() * all.length)];
   };
@@ -1610,6 +2297,33 @@
     if (this.screenShake > 0) this.screenShake = Math.max(0, this.screenShake - clampedDt * 28);
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - clampedDt * 5.5);
 
+    // Smooth Fade-Wipe / Iris Transition Controller
+    if (this.transition && this.transition.active) {
+      var tr = this.transition;
+      tr.t += clampedDt / Math.max(0.05, tr.dur || 0.24);
+      if (tr.phase === 'out') {
+        tr.alpha = clamp(tr.t, 0, 1);
+        if (tr.t >= 1) {
+          var cb = tr.onMidpoint;
+          tr.onMidpoint = null;
+          tr.phase = 'in';
+          tr.t = 0;
+          tr.alpha = 1;
+          if (typeof cb === 'function') cb();
+        }
+        this._capturePrevInput(inp);
+        return;
+      } else if (tr.phase === 'in') {
+        tr.alpha = clamp(1 - tr.t, 0, 1);
+        if (tr.t >= 1) {
+          tr.active = false;
+          tr.phase = 'none';
+          tr.alpha = 0;
+          tr.t = 0;
+        }
+      }
+    }
+
     if (this.paused || this.modalOpen || !this.player || !this.world) {
       this._capturePrevInput(inp);
       return;
@@ -1618,6 +2332,11 @@
     this.time += clampedDt;
     if (this.mode === 'combat' || this.mode === 'boss') {
       this.runStats.elapsed += clampedDt;
+    }
+
+    // 0.8s Boss Entrance Beat
+    if (this.bossIntroTimer > 0) {
+      this.bossIntroTimer = Math.max(0, this.bossIntroTimer - clampedDt);
     }
 
     // Decay Impact Frame & Camera Micro-Zoom Punch
@@ -1663,11 +2382,18 @@
       steps++;
     }
 
-    // Update combat tension audio pulse
+    // Update combat tension audio pulse (pass phase & aggro count for dynamic intensity)
     if (this.sound && typeof this.sound.updateCombatPulse === 'function') {
-      var inCombat = this.mode === 'boss' || this._anyEnemyAggro();
+      var aggroCount = this._countAggroEnemies();
+      var bossActive = !!(this.mode === 'boss' && this.boss && !this.boss.dead);
+      var inCombat = bossActive || aggroCount > 0;
+      var bossPhase = bossActive ? (this.boss.phase || 1) : 1;
       try {
-        this.sound.updateCombatPulse(inCombat, this.mode === 'boss' && this.boss && !this.boss.dead, clampedDt);
+        if (this.sound.updateCombatPulse.length >= 4) {
+          this.sound.updateCombatPulse(inCombat, bossActive, bossPhase, aggroCount, clampedDt);
+        } else {
+          this.sound.updateCombatPulse(inCombat, bossActive, clampedDt);
+        }
       } catch (e) { /* safe audio guard */ }
     }
 
@@ -1714,11 +2440,16 @@
   };
 
   GameEngine.prototype._anyEnemyAggro = function () {
+    return this._countAggroEnemies() > 0;
+  };
+
+  GameEngine.prototype._countAggroEnemies = function () {
+    var count = 0;
     for (var i = 0; i < this.enemies.length; i++) {
       var e = this.enemies[i];
-      if (!e.dead && (e.state === 'chase' || e.state === 'telegraph' || e.state === 'attack')) return true;
+      if (!e.dead && !e.isDummy && (e.state === 'chase' || e.state === 'telegraph' || e.state === 'attack')) count++;
     }
-    return false;
+    return count;
   };
 
   // --------------------------------------------------------------------------
@@ -1732,6 +2463,8 @@
     this._updateProjectiles(dt);
     this._updateDeployables(dt);
     this._updatePickups(dt);
+    this._updateDebris(dt);
+    this._updateShardStreams(dt);
     this._updateParticlesAndVfx(dt);
     this._updateInteractPrompt();
     this._updateRoomDiscovery();
@@ -1739,14 +2472,32 @@
   };
 
   // --------------------------------------------------------------------------
-  // Kinetic Sword Controller
+  // Kinetic Sword Controller (Dead Cells Animation Curves & Physics)
   // --------------------------------------------------------------------------
   GameEngine.prototype._updatePlayer = function (dt, inp) {
     var p = this.player;
     p.hoverPhase += dt * 4.2;
 
+    // Remember previous frame state for landing & water splash impulses
+    p.wasOnGround = p.onGround;
+    p.wasInWater = p.inWater;
+    p.prevVy = p.vy;
+
+    // Spring-relax squash/stretch & recoil
+    p.squashX = lerp(p.squashX || 1, 1.0, Math.min(1, dt * 16));
+    p.squashY = lerp(p.squashY || 1, 1.0, Math.min(1, dt * 16));
+    p.recoilX = lerp(p.recoilX || 0, 0, Math.min(1, dt * 18));
+    p.recoilY = lerp(p.recoilY || 0, 0, Math.min(1, dt * 18));
+    if (!p.attackSlot) {
+      p.lungeOffsetX = lerp(p.lungeOffsetX || 0, 0, Math.min(1, dt * 18));
+      p.lungeOffsetY = lerp(p.lungeOffsetY || 0, 0, Math.min(1, dt * 18));
+      p.swingPhase = 'none';
+      p.swingProgress = 0;
+    }
+
     // Timers
     if (p.coyoteTimer > 0) p.coyoteTimer -= dt;
+    if (p.wallCoyoteTimer > 0) p.wallCoyoteTimer -= dt;
     if (p.jumpBuffer > 0) p.jumpBuffer -= dt;
     if (p.dashBuffer > 0) p.dashBuffer -= dt;
     if (p.primaryBuffer > 0) p.primaryBuffer -= dt;
@@ -1754,7 +2505,7 @@
     if (p.dashCooldown > 0) p.dashCooldown -= dt;
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
     if (p.perfectPhaseWindow > 0) p.perfectPhaseWindow -= dt;
-    if (p.perfectPhaseRing > 0) p.perfectPhaseRing -= dt;
+    if (p.perfectPhaseRing > 0) p.perfectPhaseRing = Math.max(0, p.perfectPhaseRing - dt);
     if (p.dropThroughTimer > 0) p.dropThroughTimer -= dt;
     if (p.wallJumpLock > 0) p.wallJumpLock -= dt;
     if (p.afterWallTimer > 0) p.afterWallTimer -= dt;
@@ -1767,15 +2518,21 @@
       p.consecutiveTimer -= dt;
       if (p.consecutiveTimer <= 0) p.consecutiveHits = 0;
     }
-    if (p.parryTimer > 0) p.parryTimer -= dt;
-    if (p.blockTimer > 0) p.blockTimer -= dt;
+    if (p.parryTimer > 0) p.parryTimer = Math.max(0, p.parryTimer - dt);
+    if (p.blockTimer > 0) p.blockTimer = Math.max(0, p.blockTimer - dt);
     if (p.riposteTimer > 0) p.riposteTimer -= dt;
     if (p.vengeanceTimer > 0) p.vengeanceTimer -= dt;
     if (p.wardTimer > 0) p.wardTimer -= dt;
-    if (p.hurtFlash > 0) p.hurtFlash -= dt;
-    if (p.healFlash > 0) p.healFlash -= dt;
+    if (p.hurtFlash > 0) p.hurtFlash = Math.max(0, p.hurtFlash - dt);
+    if (p.healFlash > 0) p.healFlash = Math.max(0, p.healFlash - dt);
     if (p.staggerTimer > 0) p.staggerTimer -= dt;
     if (p.secondaryCooldown > 0) p.secondaryCooldown -= dt;
+
+    // Sync renderer-expected aliases every tick!
+    p.hitFlash = p.hurtFlash;
+    p.perfectPhaseTimer = p.perfectPhaseRing;
+    p.blocking = (p.blockTimer > 0 || p.parryTimer > 0);
+
     // Dead Cells Rally health decay
     if (p.rallyTimer > 0) {
       p.rallyTimer -= dt;
@@ -1813,6 +2570,62 @@
       p.relicOrbit.y = lerp(p.relicOrbit.y, targetOrbY, Math.min(1, dt * 10));
     }
 
+    if (p.state === 'SHATTERED') return;
+
+    // Non-Teleporting Grapple Chain (hook shoot -> smooth high-speed zip!)
+    if (p.grappleState) {
+      var gs = p.grappleState;
+      gs.timer -= dt;
+      if (gs.phase === 'shoot') {
+        var uShoot = clamp(1 - gs.timer / Math.max(0.01, gs.maxTimer), 0, 1);
+        var tgtX = gs.target && !gs.target.dead ? (gs.target.x + gs.target.w * 0.5) : gs.tx;
+        var tgtY = gs.target && !gs.target.dead ? (gs.target.y + gs.target.h * 0.5) : gs.ty;
+        gs.hx = lerp(gs.sx, tgtX, easeOutCubic(uShoot));
+        gs.hy = lerp(gs.sy, tgtY, easeOutCubic(uShoot));
+        if (gs.timer <= 0) {
+          this._spawnSparks(gs.hx, gs.hy, 10, '#e8c47a', 0, 0);
+          this._sfx('hit_metal', { pitch: 1.55 });
+          gs.phase = 'zip';
+          gs.maxTimer = 0.14;
+          gs.timer = 0.14;
+          gs.startPx = p.x;
+          gs.startPy = p.y;
+          gs.destX = clamp((gs.target ? gs.target.x : tgtX) - p.facing * (p.w + 10), TILE * 2, this.world.width - TILE * 2 - p.w);
+          gs.destY = clamp((gs.target ? gs.target.y : tgtY - p.h * 0.5), TILE * 2, this.world.height - TILE * 2 - p.h);
+          p.invulnTimer = Math.max(p.invulnTimer, 0.20);
+          p.squashX = 1.32;
+          p.squashY = 0.74;
+        }
+        return;
+      } else if (gs.phase === 'zip') {
+        var uZip = clamp(1 - gs.timer / Math.max(0.01, gs.maxTimer), 0, 1);
+        var nextX = lerp(gs.startPx, gs.destX, easeOutCubic(uZip));
+        var nextY = lerp(gs.startPy, gs.destY, easeOutCubic(uZip));
+        if (!this._isSolidAt(nextX + p.w * 0.5, nextY + p.h * 0.5)) {
+          p.x = nextX;
+          p.y = nextY;
+        }
+        p.afterimages.push({ x: p.x, y: p.y, facing: p.facing, alpha: 0.65, angle: p.facing * 1.4 });
+        if (gs.timer <= 0) {
+          p.vy = -130;
+          p.grappleEmpowered = true;
+          p.squashX = 1.24;
+          p.squashY = 0.80;
+          if (gs.target && !gs.target.dead) {
+            this._applyHitToTarget(gs.target, {
+              baseDamage: gs.damage || 26,
+              virtues: gs.virtues || ['temper', 'acuity'],
+              gear: gs.gear || null,
+              stagger: 0.9,
+              knockX: p.facing * 140
+            });
+          }
+          p.grappleState = null;
+        }
+        return;
+      }
+    }
+
     var moveX = clamp((inp.moveX || inp.move_x || 0), -1, 1);
     var downHeld = !!inp.down || (inp.moveY || inp.move_y || 0) > 0.55;
 
@@ -1823,20 +2636,24 @@
       }
     }
 
-    // Phase-Dash (can cancel attack recovery!)
+    // Phase-Dash (can cancel attack startup/recovery; honors swift_temper perk!)
     var canDashCancel = !p.attackSlot || p.attackPhase === 'recovery' || p.attackPhase === 'startup';
     if (p.dashBuffer > 0 && p.dashCooldown <= 0 && p.dashTimer <= 0 && p.staggerTimer <= 0 && canDashCancel) {
       p.dashBuffer = 0;
       p.attackSlot = null;
       p.attackPhase = null;
+      p.swingPhase = 'none';
       if (Math.abs(moveX) > 0.15) p.facing = moveX > 0 ? 1 : -1;
+      var hasSwift = this._hasPerk('swift_temper');
       p.dashTimer = 0.17;
-      p.dashCooldownMax = 0.42;
+      p.dashCooldownMax = hasSwift ? 0.315 : 0.42;
       p.dashCooldown = p.dashCooldownMax;
       p.invulnTimer = 0.22;
-      p.perfectPhaseWindow = 0.11;
+      p.perfectPhaseWindow = hasSwift ? 0.16 : 0.11;
       p.vx = p.facing * 760;
       p.vy = 0;
+      p.squashX = 1.38;
+      p.squashY = 0.72;
       p.state = 'PHASE_DASH';
       this._sfx('dash');
       this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.5, 8, '#a8dcff', -p.facing * 120, 0);
@@ -1852,14 +2669,18 @@
       p.dashTimer -= dt;
       p.vx = p.facing * 760;
       p.vy = 0;
-      if (Math.random() < 0.75) {
+      if (Math.random() < 0.78) {
         p.afterimages.push({ x: p.x, y: p.y, facing: p.facing, alpha: 0.65, angle: p.facing * 1.4 });
       }
+      // Smash through closed doors & cracked walls during Phase-Dash!
+      this._checkDoorSmash(p.x - 6, p.y, p.w + 12, p.h, p.facing);
+      this._checkBreakableWalls(p.x + (p.facing > 0 ? p.w - 4 : -14), p.y + 4, 18, p.h - 8, p.facing);
+
       // Static Momentum perk: Phase-Dashing shocks passed enemies
       if (this._hasPerk('static_momentum')) {
         this._checkDashShock(p);
       }
-      this._moveAndCollidePlayer(dt, false);
+      this._moveAndCollidePlayer(dt, false, true);
       if (p.dashTimer <= 0) {
         p.vx *= 0.42;
         p.state = p.onGround ? 'MOVE' : 'AIR_FALL';
@@ -1878,14 +2699,18 @@
         p.plungeWindup -= dt;
         p.vx = 0;
         p.vy = 0;
+        p.squashX = 0.78;
+        p.squashY = 1.24;
         return;
       }
       p.vx *= 0.85;
       p.vy = 980;
+      p.squashX = 0.72;
+      p.squashY = 1.38;
       if (Math.random() < 0.85) {
         this._spawnSparks(p.x + p.w * 0.5 + (Math.random() * 10 - 5), p.y + 4, 1, '#d8f3ff', 0, -240);
       }
-      this._moveAndCollidePlayer(dt, true);
+      this._moveAndCollidePlayer(dt, true, false);
       if (p.onGround) {
         this._onPlungeLand();
       }
@@ -1894,8 +2719,9 @@
       p.isPlunging = false;
     }
 
-    // Jump / Drop-Through / Plunge / Wall-Jump
+    // Jump / Drop-Through / Plunge / Wall-Jump (with 0.14s Wall-Coyote!)
     if (p.jumpBuffer > 0 && p.staggerTimer <= 0) {
+      var activeWallDir = p.wallDir !== 0 ? p.wallDir : (p.wallCoyoteTimer > 0 ? p.wallCoyoteDir : 0);
       if (downHeld && p.onGround && p.onOneWay) {
         // Drop through one-way platform
         p.jumpBuffer = 0;
@@ -1907,6 +2733,8 @@
         // Plunge-Strike (Ground Smash with crisp apex freeze & tip straight down!)
         p.jumpBuffer = 0;
         p.attackSlot = null;
+        p.attackPhase = null;
+        p.swingPhase = 'none';
         p.state = 'PLUNGE_SLAM';
         p.isPlunging = true;
         p.plungeWindup = 0.065;
@@ -1914,23 +2742,28 @@
         p.angle = Math.PI;
         p.spinTimer = 0;
         p.spinAngle = 0;
+        p.squashX = 0.78;
+        p.squashY = 1.24;
         p.vy = 0;
         p.vx = 0;
         this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.65, 10, '#d8f3ff', 0, -70);
         this._sfx('plunge');
         return;
-      } else if (p.wallDir !== 0 && !p.onGround) {
+      } else if (activeWallDir !== 0 && !p.onGround) {
         // Wall-Impale Vault (Wall-Jump)
         p.jumpBuffer = 0;
-        p.facing = -p.wallDir;
-        p.vx = -p.wallDir * 350;
+        p.wallCoyoteTimer = 0;
+        p.facing = -activeWallDir;
+        p.vx = -activeWallDir * 350;
         p.vy = -530;
         p.wallJumpLock = 0.12;
         p.afterWallTimer = 1.6;
         p.jumpsLeft = 1;
         p.spinTimer = 0.22;
+        p.squashX = 0.76;
+        p.squashY = 1.28;
         this._sfx('wall_impale');
-        this._spawnSparks(p.x + (p.wallDir > 0 ? p.w : 0), p.y + 18, 10, '#ffd480', -p.wallDir * 140, -80);
+        this._spawnSparks(p.x + (activeWallDir > 0 ? p.w : 0), p.y + 18, 10, '#ffd480', -activeWallDir * 140, -80);
       } else if (p.coyoteTimer > 0) {
         // Ground / Coyote Jump
         p.jumpBuffer = 0;
@@ -1938,6 +2771,8 @@
         p.onGround = false;
         p.vy = -560;
         p.jumpsLeft = 1;
+        p.squashX = 0.78;
+        p.squashY = 1.28;
         this._sfx('jump');
         this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 5, '#cfd8e8', 0, -40);
       } else if (p.jumpsLeft > 0) {
@@ -1946,6 +2781,8 @@
         p.vy = -515;
         p.jumpsLeft--;
         p.spinTimer = 0.28;
+        p.squashX = 0.74;
+        p.squashY = 1.32;
         this._sfx('jump', { pitch: 1.18 });
         this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.5, 8, '#e8f1ff', 0, 20);
       }
@@ -1962,7 +2799,7 @@
       }
     }
 
-    // Update Active Attack
+    // Update Active Attack (continuous 3-beat interpolation)
     if (p.attackSlot) {
       this._updatePlayerAttack(dt);
     }
@@ -1983,23 +2820,36 @@
       }
     }
 
-    // Gravity & Wall-Impale slow-slide
+    // Gravity
     var grav = 1550;
     p.vy = Math.min(720, p.vy + grav * dt);
 
     // Move & Collide
-    this._moveAndCollidePlayer(dt, false);
+    this._moveAndCollidePlayer(dt, false, false);
 
-    // Wall-Impale detection when airborne and pressing toward wall
+    // Landing squash & stone dust + land foley
+    if (p.onGround && !p.wasOnGround && p.prevVy > 95) {
+      var landK = clamp(p.prevVy / 720, 0.22, 1.0);
+      p.squashX = 1 + 0.34 * landK;
+      p.squashY = 1 - 0.30 * landK;
+      this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, Math.round(4 + 4 * landK), '#9aa4b8', 0, -50 * landK);
+      this._sfx('land', { intensity: landK });
+    }
+
+    // Wall-Impale detection (triggers when vy > -110 + 0.14s wallCoyoteTimer!)
     p.wallDir = 0;
-    if (!p.onGround && p.vy > 0) {
+    if (!p.onGround && p.vy > -110) {
       if (this._isSolidAt(p.x + p.w + 2, p.y + 10) || this._isSolidAt(p.x + p.w + 2, p.y + p.h - 10)) {
         if (moveX > 0.1) p.wallDir = 1;
       } else if (this._isSolidAt(p.x - 2, p.y + 10) || this._isSolidAt(p.x - 2, p.y + p.h - 10)) {
         if (moveX < -0.1) p.wallDir = -1;
       }
       if (p.wallDir !== 0) {
-        p.vy = Math.min(p.vy, 115);
+        p.wallCoyoteTimer = 0.14;
+        p.wallCoyoteDir = p.wallDir;
+        if (p.vy > 0) p.vy = Math.min(p.vy, 115);
+        p.squashX = 0.84;
+        p.squashY = 1.16;
         p.state = 'WALL_IMPALE';
         if (Math.random() < 0.25) {
           this._spawnSparks(p.x + (p.wallDir > 0 ? p.w : 0), p.y + 16, 1, '#ffd480', -p.wallDir * 50, -30);
@@ -2017,7 +2867,7 @@
       else p.state = 'IDLE_HOVER';
     }
 
-    // Blade lean angle for crisp kinetic feel
+    // Blade lean angle when not actively swinging
     if (p.spinTimer > 0) {
       p.spinAngle = (1 - p.spinTimer / 0.28) * Math.PI * 2 * p.facing;
     } else {
@@ -2032,14 +2882,18 @@
     }
     p.angle = p.bladeAngle;
 
-    // Water & Spike checks
+    // Water & Spike checks (with water_splash SFX!)
     p.inWater = this._isTileTypeAt(p.x + p.w * 0.5, p.y + p.h - 4, T_WATER);
+    if (p.inWater && !p.wasInWater) {
+      this._sfx('water_splash');
+      this._spawnSparks(p.x + p.w * 0.5, p.y + p.h - 2, 8, '#7cd4f5', p.vx * 0.25, -130);
+    }
     if (this._isTileTypeAt(p.x + p.w * 0.5, p.y + p.h - 6, T_SPIKE)) {
       this._damagePlayer(14, p.x, p.y, 'spike');
     }
   };
 
-  GameEngine.prototype._moveAndCollidePlayer = function (dt, isPlunge) {
+  GameEngine.prototype._moveAndCollidePlayer = function (dt, isPlunge, isDash) {
     var p = this.player;
     var world = this.world;
 
@@ -2055,6 +2909,49 @@
       if (this._isSolidAt(p.x, p.y + 4) || this._isSolidAt(p.x, p.y + p.h - 4)) {
         p.x = (Math.floor(p.x / TILE) + 1) * TILE + 0.01;
         p.vx = 0;
+      }
+    }
+
+    // Closed Smashable Doors block normal walk (Phase-Dash smashes right through!)
+    if (!isDash && this.doors.length) {
+      for (var di = 0; di < this.doors.length; di++) {
+        var dr = this.doors[di];
+        if (dr.state !== 'closed') continue;
+        if (rectOverlap(p.x, p.y, p.w, p.h, dr.x, dr.y, dr.w, dr.h)) {
+          if (p.vx > 0) {
+            p.x = dr.x - p.w - 0.01;
+            p.vx = 0;
+          } else if (p.vx < 0) {
+            p.x = dr.x + dr.w + 0.01;
+            p.vx = 0;
+          }
+        }
+      }
+    }
+
+    // Locked Passage Reward Doors block entry into locked treasure vaults
+    if (this.mode === 'transition') {
+      for (var ri = 0; ri < this.interactables.length; ri++) {
+        var it = this.interactables[ri];
+        if (it.kind === 'reward_door' && !it.opened) {
+          var dx0 = it.x - 9;
+          var dy0 = it.y - 96;
+          if (rectOverlap(p.x, p.y, p.w, p.h, dx0, dy0, 18, 96)) {
+            if (it.unlocked && isDash) {
+              it.opened = true;
+              it.used = true;
+              this._sfx('reward_door_open');
+              this._spawnSparks(it.x, it.y - 48, 16, '#ffd86b', p.facing * 120, -60);
+              this._addFloatingText(it.x, it.y - 64, 'UNLOCKED!', '#ffd86b', true);
+            } else if (p.vx > 0) {
+              p.x = dx0 - p.w - 0.01;
+              p.vx = 0;
+            } else if (p.vx < 0) {
+              p.x = dx0 + 18 + 0.01;
+              p.vx = 0;
+            }
+          }
+        }
       }
     }
 
@@ -2074,7 +2971,7 @@
 
       for (var c = cLeft; c <= cRight; c++) {
         var t = this._tileAt(c, row);
-        if (t === T_SOLID || t === T_BREAKABLE) {
+        if (t === T_SOLID || t === T_BREAKABLE || t === T_BREAKABLE_WALL) {
           landed = true;
           landedOneWay = false;
           if (isPlunge && t === T_BREAKABLE) {
@@ -2103,7 +3000,7 @@
       var cR = Math.floor((p.x + p.w - 3) / TILE);
       for (var cc = cL; cc <= cR; cc++) {
         var tt = this._tileAt(cc, topRow);
-        if (tt === T_SOLID || tt === T_BREAKABLE) {
+        if (tt === T_SOLID || tt === T_BREAKABLE || tt === T_BREAKABLE_WALL) {
           p.y = (topRow + 1) * TILE + 0.01;
           p.vy = 0;
           break;
@@ -2113,16 +3010,106 @@
   };
 
   GameEngine.prototype._shatterBreakableFloor = function (c, r) {
-    // Break contiguous breakable tiles in that row
+    // Break contiguous breakable tiles in that row + spawn physical bouncing stone_chunk debris
     for (var cc = c - 3; cc <= c + 3; cc++) {
       if (this._tileAt(cc, r) === T_BREAKABLE) {
         this.world.tiles[r][cc] = T_EMPTY;
         this._spawnSparks(cc * TILE + 16, r * TILE + 16, 10, '#c2a67a', 0, 80);
+        this._spawnDebris(cc * TILE + 16, r * TILE + 16, 3, 'stone_chunk', '#6e655c', '#a89b8c', 0, -90);
       }
     }
     this._rebuildWorldFeatures(this.world);
     this._sfx('shatter');
     this.screenShake = Math.max(this.screenShake, 10);
+  };
+
+  GameEngine.prototype._checkBreakableWalls = function (hx, hy, hw, hh, dir) {
+    if (!this.world || !this.world.breakableWalls || !this.world.breakableWalls.length) return false;
+    var brokeAny = false;
+    for (var i = 0; i < this.world.breakableWalls.length; i++) {
+      var bw = this.world.breakableWalls[i];
+      if (rectOverlap(hx, hy, hw, hh, bw.x - 4, bw.y - 4, bw.w + 8, bw.h + 8)) {
+        // Shatter entire vertical cracked column
+        var col = bw.c;
+        for (var r = Math.max(2, bw.r - 4); r <= Math.min(this.world.rows - 3, bw.r + 4); r++) {
+          if (this.world.tiles[r][col] === T_BREAKABLE_WALL) {
+            this.world.tiles[r][col] = T_EMPTY;
+            this._spawnSparks(col * TILE + 16, r * TILE + 16, 10, '#e8c47a', (dir || 1) * 140, -60);
+            this._spawnDebris(col * TILE + 16, r * TILE + 16, 4, 'stone_chunk', '#5c5550', '#d4b26a', (dir || 1) * 180, -120);
+            brokeAny = true;
+          }
+        }
+      }
+    }
+    if (brokeAny) {
+      this._rebuildWorldFeatures(this.world);
+      this._sfx('wall_crack');
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.04);
+      this.screenShake = Math.max(this.screenShake, 8);
+      this._addFloatingText(hx + hw * 0.5, hy, 'SECRET!', '#ffd86b', true);
+    }
+    return brokeAny;
+  };
+
+  GameEngine.prototype._checkDoorSmash = function (hx, hy, hw, hh, dir) {
+    if (!this.doors || !this.doors.length) return false;
+    var smashed = false;
+    for (var i = 0; i < this.doors.length; i++) {
+      var door = this.doors[i];
+      if (door.state !== 'closed') continue;
+      if (rectOverlap(hx, hy, hw, hh, door.x - 6, door.y, door.w + 12, door.h)) {
+        this._smashDoor(door, dir || (this.player ? this.player.facing : 1));
+        smashed = true;
+      }
+    }
+    return smashed;
+  };
+
+  GameEngine.prototype._smashDoor = function (door, smashDir) {
+    if (!door || door.state !== 'closed') return;
+    var dir = smashDir >= 0 ? 1 : -1;
+    door.state = 'smashed';
+    door.intact = false;
+    door.open = true;
+    door.openDir = dir;
+
+    var cx = door.x + door.w * 0.5;
+    var cy = door.y + door.h * 0.5;
+    this._spawnDebris(cx, cy, 8, 'timber', '#6e472b', '#a8764c', dir * 320, -150);
+    this._spawnDebris(cx, cy, 4, 'iron_band', '#4e5869', '#a6b4c8', dir * 380, -180);
+    this._spawnSparks(cx, cy, 14, '#e6b87a', dir * 190, -80);
+    this._sfx('door_smash');
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.048);
+    this.screenShake = Math.max(this.screenShake, 8.5);
+
+    // Dead Cells 145px Door-Smash Ambush Stun Cone!
+    var tier = (this.biome && this.biome.tier) || 1;
+    var dmg = 24 + tier * 10;
+    var targets = this._getAllTargets();
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      if (t.dead || t.isDummy) continue;
+      var tx = t.x + t.w * 0.5;
+      var ty = t.y + t.h * 0.5;
+      var dx = tx - cx;
+      var dy = Math.abs(ty - cy);
+      if (dx * dir >= -16 && Math.abs(dx) <= 145 && dy <= 95) {
+        t.staggerTimer = Math.max(t.staggerTimer || 0, 2.0);
+        t.state = 'stagger';
+        t.breach = 0;
+        t.stagger = 0;
+        this._applyHitToTarget(t, {
+          baseDamage: dmg,
+          virtues: ['temper', 'bastion'],
+          gear: this.player ? this.player.primary : null,
+          isHeavy: true,
+          breaksShield: true,
+          stagger: 2.0,
+          knockX: dir * 240
+        });
+        this._addFloatingText(tx, t.y - 16, 'STUN!', '#ffd86b', true);
+      }
+    }
   };
 
   GameEngine.prototype._onPlungeLand = function () {
@@ -2132,6 +3119,9 @@
     p.plungeWindup = 0;
     p.bladeAngle = 0;
     p.angle = 0;
+    p.squashX = 1.46;
+    p.squashY = 0.60;
+    p.recoilY = 5;
     var radius = this._hasPerk('seismic_plunge') ? 210 : 132;
     var baseDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * 1.65);
     this._sfx('plunge');
@@ -2139,6 +3129,11 @@
     this.screenShake = Math.max(this.screenShake, 12);
     this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 22, '#e8f4ff', 0, -170);
     this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 14, '#8b97ad', 0, -95);
+    this._spawnDebris(p.x + p.w * 0.5, p.y + p.h - 4, 6, 'stone_chunk', '#5a6275', '#9aa6bd', 0, -180);
+
+    // Smash nearby closed doors on plunge impact
+    this._checkDoorSmash(p.x - 56, p.y - 10, p.w + 112, p.h + 20, p.facing);
+
     // Twin expanding ground shockwave arcs
     this.slashArcs.push({
       x: p.x + p.w * 0.5,
@@ -2146,6 +3141,8 @@
       radius: radius,
       startAngle: Math.PI,
       endAngle: Math.PI * 2,
+      facing: 1,
+      style: 'ring',
       color: '#e8f4ff',
       life: 0.24,
       maxLife: 0.24
@@ -2156,6 +3153,8 @@
       radius: radius * 0.68,
       startAngle: Math.PI,
       endAngle: Math.PI * 2,
+      facing: 1,
+      style: 'ring',
       color: '#ff9c38',
       life: 0.18,
       maxLife: 0.18
@@ -2163,6 +3162,7 @@
 
     var cx = p.x + p.w * 0.5;
     var cy = p.y + p.h;
+    var fracStacks = this._hasPerk('seismic_plunge') ? 3 : 2;
     var targets = this._getAllTargets();
     for (var i = 0; i < targets.length; i++) {
       var t = targets[i];
@@ -2174,7 +3174,8 @@
           virtues: ['bastion', 'temper'],
           gear: p.primary,
           isHeavy: true,
-          status: { type: 'fracture', stacks: 2 },
+          breaksShield: true,
+          status: { type: 'fracture', stacks: fracStacks },
           stagger: 1.15,
           knockX: Math.sign(tx - cx || p.facing) * 210
         });
@@ -2183,19 +3184,19 @@
   };
 
   // --------------------------------------------------------------------------
-  // Verlet 6-Segment Pommel Ribbon Physics
+  // Verlet 8-Segment Pommel Ribbon Physics
   // --------------------------------------------------------------------------
   GameEngine.prototype._updateRibbon = function (dt) {
     var p = this.player;
     if (!p || !p.ribbon || !p.ribbon.length) return;
-    var segLen = 7.5;
-    var anchorX = p.x + p.w * 0.5 - p.facing * 4;
-    var anchorY = p.y + p.h - 10;
+    var segLen = 5.5;
+    var anchorX = p.x + p.w * 0.5 - p.facing * 4 + (p.lungeOffsetX || 0) * 0.5;
+    var anchorY = p.y + p.h - 10 + (p.lungeOffsetY || 0) * 0.5;
 
     p.ribbon[0].x = anchorX;
     p.ribbon[0].y = anchorY;
 
-    var windX = -p.facing * 55 + Math.sin(this.time * 4.5) * 28 - p.vx * 0.14;
+    var windX = -p.facing * 55 + Math.sin(this.time * 4.5) * 28 - p.vx * 0.16;
     var gravY = 140;
 
     for (var i = 1; i < p.ribbon.length; i++) {
@@ -2208,7 +3209,6 @@
       node.y += vy + gravY * dt * dt * 20;
     }
 
-    // Distance constraints (3 iterations for crisp cloth feel)
     for (var iter = 0; iter < 3; iter++) {
       p.ribbon[0].x = anchorX;
       p.ribbon[0].y = anchorY;
@@ -2226,21 +3226,39 @@
   };
 
   // --------------------------------------------------------------------------
-  // Primary Stance & Secondary Relic Attacks
+  // Primary Stance (Continuous 3-Beat 7-Stance Curves) & Secondary Attacks
   // --------------------------------------------------------------------------
+  GameEngine.prototype._getStepAnim = function (step, comboIndex) {
+    if (step && step.anim) return step.anim;
+    var isUp = (comboIndex % 2) === 1;
+    return {
+      style: isUp ? 'slash_up' : 'slash_down',
+      windAng: isUp ? 1.65 : -1.35,
+      endAng: isUp ? -1.30 : 1.70,
+      thrustPx: 14
+    };
+  };
+
   GameEngine.prototype._startPrimaryAttack = function () {
     var p = this.player;
     var stance = p.primary.def || FALLBACK_STANCE;
     var combo = stance.combo || FALLBACK_STANCE.combo;
-    var step = combo[p.comboIndex % combo.length];
+    var idx = p.comboIndex % combo.length;
+    var step = combo[idx];
+    var anim = this._getStepAnim(step, idx);
     var speedMult = p.vengeanceTimer > 0 ? 1.35 : 1.0;
 
     p.attackSlot = 'primary';
     p.attackPhase = 'startup';
-    p.attackTimer = (step.startup || 0.06) / speedMult;
+    p.swingPhase = 'startup';
+    p.swingProgress = 0;
+    p.swingStyle = anim.style || 'slash_down';
+    p.swingDir = (anim.style === 'slash_up') ? -1 : 1;
+    p.attackPhaseDur = (step.startup || 0.06) / speedMult;
+    p.attackDuration = p.attackPhaseDur;
+    p.attackTimer = p.attackPhaseDur;
     p.hitTargetsThisSwing = {};
     p.state = 'ATTACK_PRIMARY';
-    p.bladeAngle = -p.facing * 1.1;
   };
 
   GameEngine.prototype._startSecondaryAttack = function () {
@@ -2256,11 +3274,14 @@
     }
 
     if (sec.kind === 'shield') {
-      // Snap Kite-Shield / Buckler in front for Parry + Block
       p.parryTimer = 0.22;
       p.blockTimer = 0.34;
+      p.blocking = true;
       p.attackSlot = 'secondary';
       p.attackPhase = 'active';
+      p.swingPhase = 'active';
+      p.attackPhaseDur = 0.22;
+      p.attackDuration = 0.22;
       p.attackTimer = 0.22;
       p.hitTargetsThisSwing = {};
       p.state = 'ATTACK_SECONDARY';
@@ -2270,9 +3291,11 @@
     }
 
     if (sec.kind === 'ranged') {
-      // Fire bolts / fan knives / longbow arrow
       var count = sec.id === 'twin_knives' ? 3 : 1;
       var spd = sec.projectileSpeed || 640;
+      var extraPierce = Math.round(this._getAffixBonus(p.secondary, 'pierce_extra') + this._getAffixBonus(p.primary, 'pierce_extra'));
+      var basePierce = (sec.id === 'cinder_crossbow' || sec.id === 'oath_longbow') ? 2 : 0;
+      p.recoilX = -p.facing * 4;
       for (var i = 0; i < count; i++) {
         var spread = count === 3 ? (i - 1) * 0.14 : 0;
         this.projectiles.push({
@@ -2288,7 +3311,7 @@
           virtues: p.secondary.virtues,
           gear: p.secondary,
           status: sec.status || null,
-          pierce: sec.id === 'cinder_crossbow' || sec.id === 'oath_longbow' ? 2 : 0,
+          pierce: basePierce + extraPierce,
           startX: p.x,
           life: 1.4,
           color: '#ffbe66'
@@ -2301,7 +3324,11 @@
     // Heavy / Whip / Pierce melee secondary
     p.attackSlot = 'secondary';
     p.attackPhase = 'startup';
-    p.attackTimer = sec.kind === 'heavy' ? 0.16 : 0.08;
+    p.swingPhase = 'startup';
+    p.swingStyle = sec.kind === 'heavy' ? 'heavy_cleave' : (sec.kind === 'pierce' ? 'thrust' : 'slash_down');
+    p.attackPhaseDur = sec.kind === 'heavy' ? 0.16 : 0.08;
+    p.attackDuration = p.attackPhaseDur;
+    p.attackTimer = p.attackPhaseDur;
     p.hitTargetsThisSwing = {};
     p.state = 'ATTACK_SECONDARY';
   };
@@ -2313,59 +3340,121 @@
     if (p.attackSlot === 'primary') {
       var stance = p.primary.def || FALLBACK_STANCE;
       var combo = stance.combo || FALLBACK_STANCE.combo;
-      var step = combo[p.comboIndex % combo.length];
+      var idx = p.comboIndex % combo.length;
+      var step = combo[idx];
+      var anim = this._getStepAnim(step, idx);
       var speedMult = p.vengeanceTimer > 0 ? 1.35 : 1.0;
+      var isFinisher = (idx === combo.length - 1);
+      var u = clamp(1 - p.attackTimer / Math.max(0.001, p.attackPhaseDur || 0.08), 0, 1);
+      p.swingProgress = u;
 
-      if (p.attackPhase === 'startup' && p.attackTimer <= 0) {
-        p.attackPhase = 'active';
-        p.attackTimer = (step.active || 0.09) / speedMult;
-        p.vx = p.facing * (step.lunge || 100);
-        p.bladeAngle = p.facing * 1.45;
-        this._sfx(step.mult >= 1.3 ? 'heavy_slash' : 'slash', { pitch: 0.94 + (p.comboIndex * 0.07) });
+      if (p.attackPhase === 'startup') {
+        var eUp = easeOutCubic(u);
+        p.bladeAngle = lerp(0, anim.windAng, eUp) * p.facing;
+        p.lungeOffsetX = -p.facing * 6 * eUp;
+        p.squashX = lerp(1, 0.88, eUp);
+        p.squashY = lerp(1, 1.10, eUp);
 
-        // Visual slash arc
-        var reach = step.reach || 72;
-        this.slashArcs.push({
-          x: p.x + p.w * 0.5 + p.facing * 12,
-          y: p.y + p.h * 0.46,
-          radius: reach,
-          startAngle: p.facing > 0 ? -1.1 : Math.PI - 1.1,
-          endAngle: p.facing > 0 ? 1.1 : Math.PI + 1.1,
-          facing: p.facing,
-          color: this._getTrailColor(),
-          life: 0.16,
-          maxLife: 0.16
-        });
-      }
+        if (p.attackTimer <= 0) {
+          p.attackPhase = 'active';
+          p.swingPhase = 'active';
+          p.attackPhaseDur = (step.active || 0.10) / speedMult;
+          p.attackDuration = p.attackPhaseDur;
+          p.attackTimer = p.attackPhaseDur;
+          p.vx = p.facing * (step.lunge || 75);
+          this._sfx(step.mult >= 1.3 || anim.style === 'heavy_cleave' ? 'heavy_slash' : 'slash', {
+            pitch: 0.94 + idx * 0.07,
+            comboStep: idx,
+            isFinisher: isFinisher
+          });
 
-      if (p.attackPhase === 'active') {
-        this._checkPlayerMeleeHits(step, stance, p.primary, false);
+          // Canonical right-facing slash arc (renderer flips ONCE on facing < 0 — ZERO double-mirror!)
+          var reach = step.reach || 68;
+          var arcStyle = anim.style === 'thrust' ? 'thrust'
+            : (anim.style === 'heavy_cleave' ? 'cleave'
+            : (anim.style === 'spin_arc' ? 'ring' : 'arc'));
+          var sAng = anim.style === 'slash_up' ? 1.25 : (anim.style === 'spin_arc' ? 0 : -1.25);
+          var eAng = anim.style === 'slash_up' ? -1.25 : (anim.style === 'spin_arc' ? Math.PI * 2 : 1.25);
+          var arcColor = (stance.id === 'crucible_brand') ? '#ff7b3b' : this._getTrailColor();
+          this.slashArcs.push({
+            x: p.x + p.w * 0.5 + p.facing * 12,
+            y: p.y + p.h * 0.46,
+            radius: reach,
+            reach: reach,
+            startAngle: sAng,
+            endAngle: eAng,
+            facing: p.facing,
+            style: arcStyle,
+            crit: isFinisher && stance.id === 'vigilant_edge',
+            color: arcColor,
+            life: 0.16,
+            maxLife: 0.16
+          });
+          if (stance.id === 'crucible_brand') {
+            this._spawnSparks(p.x + p.w * 0.5 + p.facing * (reach * 0.5), p.y + p.h * 0.45, 7, '#ff8533', p.facing * 110, -40);
+          }
+        }
+      } else if (p.attackPhase === 'active') {
+        var eAct = easeOutQuint(u);
+        if (anim.style === 'thrust') {
+          p.bladeAngle = p.facing * (Math.PI * 0.5);
+          p.lungeOffsetX = p.facing * ((anim.thrustPx || 28) * easeOutCubic(u));
+          p.squashX = 1.26;
+          p.squashY = 0.78;
+        } else if (anim.style === 'spin_arc') {
+          p.bladeAngle = lerp(anim.windAng, anim.windAng + Math.PI * 2, eAct) * p.facing;
+          p.lungeOffsetX = p.facing * ((anim.thrustPx || 18) * Math.sin(u * Math.PI));
+        } else {
+          p.bladeAngle = lerp(anim.windAng, anim.endAng, eAct) * p.facing;
+          p.lungeOffsetX = p.facing * ((anim.thrustPx || 14) * Math.sin(u * Math.PI));
+        }
+
+        this._checkPlayerMeleeHits(step, stance, p.primary, anim.style === 'heavy_cleave', isFinisher);
         if (p.attackTimer <= 0) {
           p.attackPhase = 'recovery';
-          p.attackTimer = (step.recovery || 0.14) / speedMult;
+          p.swingPhase = 'recovery';
+          p.attackPhaseDur = (step.recovery || 0.14) / speedMult;
+          p.attackDuration = p.attackPhaseDur;
+          p.attackTimer = p.attackPhaseDur;
         }
-      } else if (p.attackPhase === 'recovery' && p.attackTimer <= 0) {
-        p.attackSlot = null;
-        p.attackPhase = null;
-        p.comboIndex = (p.comboIndex + 1) % combo.length;
-        p.comboResetTimer = 0.75;
+      } else if (p.attackPhase === 'recovery') {
+        var overAng = anim.endAng + 0.18 * Math.sin(u * Math.PI);
+        p.bladeAngle = lerp(overAng * p.facing, 0, easeOutCubic(u));
+        p.lungeOffsetX = lerp(p.lungeOffsetX, 0, easeOutCubic(u));
+        if (p.attackTimer <= 0) {
+          p.attackSlot = null;
+          p.attackPhase = null;
+          p.swingPhase = 'none';
+          p.lungeOffsetX = 0;
+          p.comboIndex = (p.comboIndex + 1) % combo.length;
+          p.comboResetTimer = 0.75;
+        }
       }
+      p.angle = p.bladeAngle;
       return;
     }
 
     if (p.attackSlot === 'secondary') {
       var sec = p.secondary.def || FALLBACK_SECONDARY;
+      var uSec = clamp(1 - p.attackTimer / Math.max(0.001, p.attackPhaseDur || 0.1), 0, 1);
+      p.swingProgress = uSec;
+
       if (p.attackPhase === 'startup' && p.attackTimer <= 0) {
         p.attackPhase = 'active';
+        p.swingPhase = 'active';
+        p.attackPhaseDur = 0.12;
+        p.attackDuration = 0.12;
         p.attackTimer = 0.12;
         this._sfx(sec.kind === 'heavy' ? 'heavy_slash' : 'slash', { pitch: 0.82 });
         this.slashArcs.push({
           x: p.x + p.w * 0.5 + p.facing * 16,
           y: p.y + p.h * 0.45,
           radius: sec.range || 85,
-          startAngle: p.facing > 0 ? -1.3 : Math.PI - 1.3,
-          endAngle: p.facing > 0 ? 1.3 : Math.PI + 1.3,
+          reach: sec.range || 85,
+          startAngle: -1.3,
+          endAngle: 1.3,
           facing: p.facing,
+          style: sec.kind === 'heavy' ? 'cleave' : (sec.kind === 'pierce' ? 'thrust' : 'arc'),
           color: '#f0b85b',
           life: 0.18,
           maxLife: 0.18
@@ -2376,15 +3465,19 @@
         if (sec.kind === 'shield') {
           this._checkShieldParryProjectiles();
         } else {
-          this._checkPlayerMeleeHits({ reach: sec.range || 85, mult: 1.0 }, sec, p.secondary, sec.kind === 'heavy');
+          this._checkPlayerMeleeHits({ reach: sec.range || 85, mult: 1.0 }, sec, p.secondary, sec.kind === 'heavy', false);
         }
         if (p.attackTimer <= 0) {
           p.attackPhase = 'recovery';
+          p.swingPhase = 'recovery';
+          p.attackPhaseDur = 0.12;
+          p.attackDuration = 0.12;
           p.attackTimer = 0.12;
         }
       } else if (p.attackPhase === 'recovery' && p.attackTimer <= 0) {
         p.attackSlot = null;
         p.attackPhase = null;
+        p.swingPhase = 'none';
       }
     }
   };
@@ -2398,7 +3491,7 @@
     return '#e2ecff';
   };
 
-  GameEngine.prototype._checkPlayerMeleeHits = function (step, def, gear, isHeavy) {
+  GameEngine.prototype._checkPlayerMeleeHits = function (step, def, gear, isHeavy, isFinisher) {
     var p = this.player;
     var reach = step.reach || 72;
     var hx = p.facing > 0 ? p.x + p.w * 0.3 : p.x + p.w * 0.7 - reach;
@@ -2406,20 +3499,43 @@
     var hw = reach;
     var hh = p.h + 20;
 
+    // Smash closed doors & secret cracked walls!
+    this._checkDoorSmash(hx, hy, hw, hh, p.facing);
+    this._checkBreakableWalls(hx, hy, hw, hh, p.facing);
+
     var targets = this._getAllTargets();
+    var pCenter = p.x + p.w * 0.5;
     for (var i = 0; i < targets.length; i++) {
       var t = targets[i];
       if (p.hitTargetsThisSwing[t.uid]) continue;
       if (!rectOverlap(hx, hy, hw, hh, t.x, t.y, t.w, t.h)) continue;
       p.hitTargetsThisSwing[t.uid] = true;
 
-      // Check Shield Warden front block
-      if (t.shieldFront && t.staggerTimer <= 0 && !isHeavy && t.statuses.corrode <= 0) {
-        var playerInFront = (t.facing > 0 && p.x > t.x) || (t.facing < 0 && p.x < t.x);
+      // Edict Champion Parry-Counter Stance!
+      if (t.parryStance && !isHeavy) {
+        var playerInFrontOfBoss = (t.facing > 0 && pCenter > t.x + t.w * 0.5) || (t.facing < 0 && pCenter < t.x + t.w * 0.5);
+        if (playerInFrontOfBoss) {
+          t.parryStance = false;
+          this._sfx('parry', { pitch: 0.75 });
+          this._spawnSparks(t.x + t.w * 0.5, t.y + t.h * 0.45, 16, '#ff5c5c', t.facing * 180, -60);
+          this._addFloatingText(t.x + t.w * 0.5, t.y - 18, 'COUNTER!', '#ff5c5c', true);
+          this._damagePlayer(Math.round(t.damage * 0.85), t.x + t.w * 0.5, t.y + t.h * 0.5, 'boss_counter', t);
+          continue;
+        }
+      }
+
+      // Check Backstab (attacking enemy from behind!)
+      var tCenter = t.x + t.w * 0.5;
+      var isBackstab = !t.isDummy && ((t.facing > 0 && pCenter < tCenter - 4) || (t.facing < 0 && pCenter > tCenter + 4));
+
+      // Check Shield Warden front block (Backstab bypasses shield completely!)
+      if (t.shieldFront && t.staggerTimer <= 0 && !isHeavy && !isBackstab && t.statuses.corrode <= 0) {
+        var playerInFront = (t.facing > 0 && pCenter > tCenter) || (t.facing < 0 && pCenter < tCenter);
         if (playerInFront) {
           this._sfx('hit_metal', { pitch: 0.7 });
-          this._spawnSparks(t.x + t.w * 0.5, t.y + t.h * 0.4, 8, '#a8b8d0', -p.facing * 120, -60);
-          this._addFloatingText(t.x + t.w * 0.5, t.y - 8, 'BLOCKED', '#9aa8bd', false);
+          this._spawnSparks(tCenter, t.y + t.h * 0.4, 8, '#a8b8d0', -p.facing * 120, -60);
+          this._addFloatingText(tCenter, t.y - 8, 'BLOCKED', '#9aa8bd', false);
+          p.recoilX = -p.facing * 5;
           continue;
         }
       }
@@ -2430,9 +3546,15 @@
       if (def.id === 'vigilant_edge' && p.noHitTimer >= 5.0) {
         baseDmg *= 1.2;
       }
+      if (isBackstab) {
+        baseDmg *= t.shieldFront ? 1.35 : 1.25;
+      }
 
       p.consecutiveHits++;
       p.consecutiveTimer = 2.2;
+      p.recoilX = -p.facing * (isHeavy || isFinisher ? 6 : 3);
+      p.squashX = 1.12;
+      p.squashY = 0.90;
 
       var bonusMult = 1.0;
       if (p.harmonyEmpowered && gear.slot === 'primary') {
@@ -2444,6 +3566,9 @@
         p.grappleEmpowered = false;
       }
 
+      var baseKnock = isHeavy ? 210 : 120;
+      if (isFinisher) baseKnock = Math.round(baseKnock * 1.55);
+
       this._applyHitToTarget(t, {
         baseDamage: baseDmg * bonusMult,
         virtues: gear.virtues,
@@ -2451,8 +3576,11 @@
         isCrit: isCrit,
         critMult: def.critMult || 2.0,
         isHeavy: isHeavy || (step.mult >= 1.35),
+        isFinisher: !!isFinisher,
+        isBackstab: isBackstab,
+        comboStep: p.comboIndex,
         status: def.status || null,
-        knockX: p.facing * (isHeavy ? 210 : 120)
+        knockX: p.facing * baseKnock
       });
     }
   };
@@ -2460,26 +3588,26 @@
   GameEngine.prototype._evalCritCondition = function (def, target, reach) {
     var p = this.player;
     var cond = def.critCond || '';
-    if (cond === 'third_hit' || def.id === 'vigilant_edge') {
+    if (cond === 'third_hit' || cond === 'combo_finisher_or_unscathed' || def.id === 'vigilant_edge') {
       return p.comboIndex === (def.combo ? def.combo.length - 1 : 2);
     }
-    if (cond === 'fracture_or_stagger' || def.id === 'sunder_cleave') {
+    if (cond === 'fracture_or_stagger' || cond === 'target_fractured_or_staggered' || def.id === 'sunder_cleave') {
       return target.statuses.fracture > 0 || target.staggerTimer > 0;
     }
-    if (cond === 'combo_6' || def.id === 'oathbreaker_flurry') {
+    if (cond === 'combo_6' || cond === 'streak_6' || def.id === 'oathbreaker_flurry') {
       return p.consecutiveHits >= 5;
     }
     if (cond === 'tip_sweetspot' || def.id === 'piercing_vow') {
       var d = Math.abs((target.x + target.w * 0.5) - (p.x + p.w * 0.5));
       return d >= reach * 0.55;
     }
-    if (cond === 'post_parry_or_dash' || def.id === 'crescent_riposte') {
+    if (cond === 'post_parry_or_dash' || cond === 'post_parry_or_perfect_dash' || def.id === 'crescent_riposte') {
       return p.riposteTimer > 0;
     }
-    if (cond === 'cinder_or_pitch' || def.id === 'crucible_brand') {
+    if (cond === 'cinder_or_pitch' || cond === 'target_cinder_or_pitch' || def.id === 'crucible_brand') {
       return target.statuses.cinder > 0 || target.statuses.pitch > 0;
     }
-    if (cond === 'airborne_or_wall' || def.id === 'gale_torn_arc') {
+    if (cond === 'airborne_or_wall' || cond === 'airborne_or_wall_vault' || def.id === 'gale_torn_arc') {
       return !p.onGround || p.afterWallTimer > 0;
     }
     return false;
@@ -2515,11 +3643,10 @@
     var radius = def.radius || 155;
     var id = def.id;
 
-    if (id === 'tolling_bell' || def.effectType === 'shockwave') {
+    if (id === 'tolling_bell' || def.effectType === 'shockwave' || def.effectType === 'shockwave_reflect') {
       this._sfx('boss_bell', { pitch: 1.35 });
       this.screenShake = Math.max(this.screenShake, 8);
-      this.slashArcs.push({ x: cx, y: cy, radius: radius, startAngle: 0, endAngle: Math.PI * 2, color: '#f5d27a', life: 0.28, maxLife: 0.28 });
-      // Reflect enemy projectiles
+      this.slashArcs.push({ x: cx, y: cy, radius: radius, startAngle: 0, endAngle: Math.PI * 2, facing: 1, style: 'ring', color: '#f5d27a', life: 0.28, maxLife: 0.28 });
       for (var pi = 0; pi < this.projectiles.length; pi++) {
         var pr = this.projectiles[pi];
         if (!pr.fromPlayer && distSq(cx, cy, pr.x, pr.y) <= radius * radius) {
@@ -2530,7 +3657,6 @@
           pr.color = '#ffe082';
         }
       }
-      // Damage & stagger enemies + break shields
       var targets = this._getAllTargets();
       for (var i = 0; i < targets.length; i++) {
         var t = targets[i];
@@ -2540,6 +3666,7 @@
             baseDamage: skill.baseDamage,
             virtues: skill.virtues,
             gear: skill,
+            breaksShield: true,
             stagger: 1.4,
             status: { type: 'corrode', stacks: 1 },
             knockX: Math.sign((t.x - p.x) || p.facing) * 180
@@ -2554,6 +3681,7 @@
       this.deployables.push({
         uid: this.nextEntityId++,
         kind: 'ember_brazier',
+        type: 'ember_brazier',
         x: cx,
         y: p.y + p.h - 14,
         radius: radius,
@@ -2571,6 +3699,7 @@
       this.deployables.push({
         uid: this.nextEntityId++,
         kind: 'voltaic_spire',
+        type: 'voltaic_spire',
         x: cx,
         y: p.y + p.h - 18,
         radius: radius + 40,
@@ -2583,8 +3712,8 @@
       return;
     }
 
-    if (id === 'grapple_chain' || def.effectType === 'grapple') {
-      // Yank sword to nearest enemy in front
+    if (id === 'grapple_chain' || def.effectType === 'grapple' || def.effectType === 'grapple_pull') {
+      // Non-teleporting Grapple Chain: shoot hook (0.11s) -> zip pull (0.14s)
       var best = null;
       var bestD = 360 * 360;
       var list = this._getAllTargets();
@@ -2597,22 +3726,26 @@
       }
       this._sfx('hit_metal', { pitch: 1.4 });
       if (best) {
-        this._spawnSparks(best.x + best.w * 0.5, best.y + best.h * 0.5, 12, '#e8c47a', 0, 0);
-        p.x = clamp(best.x - p.facing * (p.w + 10), TILE * 2, this.world.width - TILE * 2 - p.w);
-        p.y = best.y;
-        p.vy = -120;
-        p.grappleEmpowered = true;
-        this._applyHitToTarget(best, {
-          baseDamage: skill.baseDamage,
+        p.grappleState = {
+          phase: 'shoot',
+          sx: cx,
+          sy: cy,
+          hx: cx,
+          hy: cy,
+          tx: best.x + best.w * 0.5,
+          ty: best.y + best.h * 0.5,
+          target: best,
+          timer: 0.11,
+          maxTimer: 0.11,
+          damage: skill.baseDamage,
           virtues: skill.virtues,
-          gear: skill,
-          stagger: 0.8
-        });
+          gear: skill
+        };
       }
       return;
     }
 
-    if (id === 'quench_flask' || def.effectType === 'freeze_aoe') {
+    if (id === 'quench_flask' || def.effectType === 'freeze_aoe' || def.effectType === 'aoe_freeze') {
       this._sfx('quench');
       var qx = cx + p.facing * 90;
       this._spawnSparks(qx, cy, 18, '#8ce8ff', 0, -40);
@@ -2631,16 +3764,16 @@
       return;
     }
 
-    if (id === 'pitch_phial' || def.effectType === 'pitch_zone') {
+    if (id === 'pitch_phial' || def.effectType === 'pitch_zone' || def.effectType === 'zone_pitch') {
       this._sfx('corrode');
       this._spawnPitchZone(cx + p.facing * 95, p.y + p.h, def.duration || 6.5);
       return;
     }
 
-    if (id === 'phalanx_ward' || def.effectType === 'ward_shield') {
+    if (id === 'phalanx_ward' || def.effectType === 'ward_shield' || def.effectType === 'barrier_orbit') {
       this._sfx('parry', { pitch: 0.9 });
       p.wardTimer = def.duration || 5.0;
-      this._addFloatingText(cx, p.y - 12, 'PHALANX WARD', '#8ad6ff', false);
+      this._addFloatingText(cx, p.y - 12, 'WARD', '#8ad6ff', false);
       return;
     }
 
@@ -2649,6 +3782,7 @@
     this.deployables.push({
       uid: this.nextEntityId++,
       kind: 'caltrops',
+      type: 'caltrops',
       x: cx + p.facing * 45,
       y: p.y + p.h - 6,
       radius: 95,
@@ -2664,6 +3798,7 @@
     this.deployables.push({
       uid: this.nextEntityId++,
       kind: 'pitch_zone',
+      type: 'pitch_zone',
       x: x,
       y: y - 4,
       radius: 95,
@@ -2685,25 +3820,26 @@
     p.invulnTimer = Math.max(p.invulnTimer, 0.35);
     this._sfx('flask');
     this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.5, 16, '#6bffa8', 0, -90);
-    this._addFloatingText(p.x + p.w * 0.5, p.y - 14, '+' + heal + ' INTEGRITY', '#6bffa8', false);
+    this._addFloatingText(p.x + p.w * 0.5, p.y - 14, '+' + heal, '#6bffa8', false);
   };
 
   // --------------------------------------------------------------------------
-  // 6-Stage Damage, Statuses & Elemental Reactions Pipeline
+  // 6-Stage Damage, Breach/Poise, Statuses & Elemental Reactions Pipeline
   // --------------------------------------------------------------------------
   GameEngine.prototype._applyHitToTarget = function (target, hit) {
     if (!target || target.dead) return;
     var p = this.player;
     var dmg = hit.baseDamage || 15;
 
-    // Tower-Shield Warden frontal block (forces Phase-Dash behind, Parry, Plunge-Slam, or Bell shatter!)
-    if (target.shieldFront && target.staggerTimer <= 0 && !hit.isHeavy && !hit.breaksShield && !hit.isCrit) {
+    // Tower-Shield Warden frontal block (Backstab, Heavy, Crit, or Bell bypasses!)
+    if (target.shieldFront && target.staggerTimer <= 0 && !hit.isHeavy && !hit.breaksShield && !hit.isCrit && !hit.isBackstab) {
       var attackerSide = Math.sign((p.x + p.w * 0.5) - (target.x + target.w * 0.5));
       if (attackerSide !== 0 && attackerSide === target.facing) {
         this._sfx('parry', { pitch: 0.78 });
         this._spawnSparks(target.x + target.w * 0.5 + target.facing * 12, target.y + target.h * 0.45, 10, '#c8d8f0', target.facing * 110, -50);
         this._addFloatingText(target.x + target.w * 0.5, target.y - 10, 'BLOCKED', '#b8c8e0', false);
         p.vx = -target.facing * 120;
+        p.recoilX = -target.facing * 5;
         return;
       }
     }
@@ -2711,17 +3847,25 @@
     // Stage 2: Virtue exponential scaling (1.15^(v-1))
     dmg *= this._virtueMultiplier(hit.virtues);
 
-    // Stage 3: Critical Hit check
+    // Tempered Edge (Glass Cannon) affix: +35% damage dealt
+    var glassBonus = this._getAffixBonus(null, 'tempered_edge');
+    if (glassBonus > 0) dmg *= (1 + glassBonus);
+
+    // Staggered targets take +25% bonus damage!
+    if (target.staggerTimer > 0) dmg *= 1.25;
+
+    // Stage 3: Critical Hit check (with crit_damage / crit_mult_add affix!)
     var isCrit = !!hit.isCrit;
     if (isCrit) {
-      var critMult = (hit.critMult || 2.0) + this._getAffixBonus(hit.gear, 'crit_mult');
+      var critMult = (hit.critMult || 2.0) + this._getAffixBonus(hit.gear, 'crit_damage');
       dmg *= critMult;
     }
 
-    // Stage 4: Affix & Status synergy multipliers
-    if (target.statuses.fracture > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_fracture'));
-    if (target.statuses.corrode > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_corrode') + 0.40); // Corrode -40% armor
+    // Stage 4: Affix & Status synergy multipliers (ALL 6 statuses wired!)
+    if (target.statuses.fracture > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_fractured'));
+    if (target.statuses.corrode > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_corroded') + 0.40);
     if (target.statuses.cinder > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_cinder'));
+    if (target.statuses.quench > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_quenched'));
     if (target.statuses.pitch > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_pitch'));
     if (target.statuses.voltaic > 0) dmg *= (1 + this._getAffixBonus(hit.gear, 'vs_voltaic'));
 
@@ -2738,17 +3882,31 @@
       brittleShatter = true;
       this._sfx('shatter', { pitch: 1.25 });
       this._spawnSparks(target.x + target.w * 0.5, target.y + target.h * 0.5, 18, '#9cecff', 0, -90);
-      this._addFloatingText(target.x + target.w * 0.5, target.y - 24, 'BRITTLE SHATTER!', '#9cecff', true);
+      this._spawnDebris(target.x + target.w * 0.5, target.y + target.h * 0.5, 7, 'crystal', '#7ad9f5', '#e6fbff', (hit.knockX || 0) * 0.8, -170);
+      this._addFloatingText(target.x + target.w * 0.5, target.y - 24, 'SHATTER!', '#9cecff', true);
     }
 
     var finalDmg = Math.max(1, Math.round(dmg));
-    target.hp -= finalDmg;
-    target.hurtFlash = 0.14;
-    this.runStats.damageDealt += finalDmg;
+    if (!target.isDummy) {
+      target.hp -= finalDmg;
+      this.runStats.damageDealt += finalDmg;
+    } else {
+      // Sparring Pillar in Monument Hub: infinite HP, swings & rings on impact!
+      target.hp = target.maxHp;
+      target.angle = Math.sign(hit.knockX || (p ? p.facing : 1)) * 0.35;
+    }
 
-    // Dead Cells Rally recovery: aggressive counter-strikes regain recent lost HP
+    // Sync white hit-flash + micro-flinch recoil & squash
+    target.hurtFlash = 0.14;
+    target.hitFlash = 0.14;
+    var knockDir = Math.sign(hit.knockX || (p ? p.facing : 1));
+    target.recoilX = knockDir * (hit.isHeavy || hit.isFinisher ? 8 : 5);
+    target.squashX = 0.86;
+    target.squashY = 1.15;
+
+    // Dead Cells Rally recovery
     var pl = this.player;
-    if (pl && pl.rallyHp > pl.hp) {
+    if (pl && pl.rallyHp > pl.hp && !target.isDummy) {
       var rallyGain = Math.min(pl.rallyHp - pl.hp, Math.max(2, Math.round(finalDmg * 0.16)));
       if (rallyGain > 0) {
         pl.hp = Math.min(pl.maxHp, pl.hp + rallyGain);
@@ -2756,11 +3914,35 @@
       }
     }
 
-    if (hit.stagger && !target.isBossUnstaggerable) {
-      target.staggerTimer = Math.max(target.staggerTimer, hit.stagger);
-      if (target.state !== 'stagger' && !target.patterns) target.state = 'stagger';
+    // Breach / Poise Stagger Accumulation!
+    var isBoss = !!target.patterns;
+    if (typeof target.maxBreach === 'number' && target.maxBreach > 0) {
+      var breachDeal = (hit.baseDamage || 15) * (hit.isHeavy ? 1.55 : 0.9) * (isCrit ? 1.35 : 1.0) * (hit.isFinisher ? 1.5 : 1.0);
+      target.breach = (target.breach || 0) + breachDeal;
+      target.breachDecayDelay = 2.5;
+      if (target.breach >= target.maxBreach) {
+        target.breach = 0;
+        if (!target.isDummy) {
+          target.staggerTimer = Math.max(target.staggerTimer || 0, isBoss ? 1.3 : 1.45);
+          if (!isBoss && !target.superArmor) {
+            target.state = 'stagger';
+            target.telegraphProgress = 0;
+            target.parryGlint = false;
+          }
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
+          this._spawnSparks(target.x + target.w * 0.5, target.y + target.h * 0.4, 14, '#ffd86b', 0, -100);
+          this._addFloatingText(target.x + target.w * 0.5, target.y - 20, 'STAGGERED!', '#ffd86b', true);
+        }
+      }
+      target.stagger = target.breach;
+      target.maxStagger = target.maxBreach;
     }
-    if (hit.knockX && !target.patterns && target.aiType !== 'ranged_turret') {
+
+    if (hit.stagger && !target.isBossUnstaggerable && !target.isDummy) {
+      target.staggerTimer = Math.max(target.staggerTimer, hit.stagger);
+      if (target.state !== 'stagger' && !isBoss) target.state = 'stagger';
+    }
+    if (hit.knockX && !isBoss && !target.isDummy && target.aiType !== 'ranged_turret') {
       target.vx = hit.knockX;
     }
 
@@ -2769,21 +3951,34 @@
       this._applyStatus(target, hit.status.type, hit.status.stacks || 1, finalDmg);
     }
     if (isCrit && this._hasPerk('white_hot_steel')) {
-      this._applyStatus(target, 'cinder', 1, finalDmg);
+      this._applyStatus(target, 'cinder', 2, finalDmg);
     }
 
-    // Stage 6: Feedback (hitstop, Dead Cells impact frames, micro-zoom punch, sparks, damage numbers)
-    this.hitstopTimer = Math.max(this.hitstopTimer, brittleShatter ? 0.072 : (isCrit ? 0.052 : 0.026));
-    if (isCrit || brittleShatter) {
-      this.impactFrameTimer = Math.max(this.impactFrameTimer, brittleShatter ? 0.042 : 0.032);
-      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, brittleShatter ? 1.065 : 1.045);
+    // Stage 6: Feedback (hitstop, finisher weight, impact frames, micro-zoom punch, sparks, damage numbers)
+    var baseStop = brittleShatter ? 0.072 : (isCrit ? 0.052 : 0.026);
+    if (hit.isFinisher) baseStop += 0.024;
+    this.hitstopTimer = Math.max(this.hitstopTimer, baseStop);
+    if (isCrit || brittleShatter || hit.isFinisher) {
+      if (isCrit || brittleShatter) {
+        this.impactFrameTimer = Math.max(this.impactFrameTimer, brittleShatter ? 0.042 : 0.032);
+      }
+      if (this.camera) {
+        var z = brittleShatter ? 1.065 : (isCrit ? 1.045 : 1.04);
+        this.camera.zoom = Math.max(this.camera.zoom || 1.0, z);
+      }
     }
-    this.screenShake = Math.max(this.screenShake, isCrit ? 7 : 3);
-    this._sfx(isCrit ? 'crit' : 'hit_metal', { pitch: 0.92 + Math.random() * 0.16 });
+    var shakeAmt = (isCrit ? 7 : 3) + (hit.isFinisher ? 3 : 0);
+    this.screenShake = Math.max(this.screenShake, shakeAmt);
+    this._sfx(isCrit ? 'crit' : 'hit_metal', {
+      pitch: 0.92 + Math.random() * 0.16,
+      comboStep: hit.comboStep || 0,
+      isFinisher: !!hit.isFinisher
+    });
     this._spawnSparks(target.x + target.w * 0.5, target.y + target.h * 0.45, isCrit ? 12 : 6, isCrit ? '#ffd86b' : '#ffffff', (hit.knockX || 0) * 0.6, -60);
-    this._addFloatingText(target.x + target.w * 0.5, target.y - 6, '' + finalDmg + (isCrit ? '!' : ''), isCrit ? '#ffd86b' : '#f2f4f8', isCrit);
+    var label = '' + finalDmg + (isCrit ? '!' : '');
+    this._addFloatingText(target.x + target.w * 0.5, target.y - 6, label, isCrit ? '#ffd86b' : (hit.isBackstab ? '#ffae52' : '#f2f4f8'), isCrit || hit.isBackstab);
 
-    if (target.hp <= 0) {
+    if (!target.isDummy && target.hp <= 0) {
       this._killTarget(target);
     }
   };
@@ -2799,21 +3994,26 @@
       st.fracture += (stacks || 1);
       st.fractureTimer = 6.0;
       if (st.fracture >= 5) {
-        // 5x Fracture -> SHATTER BURST!
+        // 5x Fracture -> SHATTER BURST! (honors shatter_resonance perk!)
         st.fracture = 0;
-        var mastery = 1 + (this.metaSave.upgrades.shatter_mastery || 0) * 0.18;
-        var burst = Math.round(Math.max(45, (refDmg || 30) * 2.2) * mastery);
-        target.hp -= burst;
+        var mastery = 1 + (this.metaSave.upgrades.shatter_mastery || 0) * 0.20;
+        var hasRes = this._hasPerk('shatter_resonance');
+        var burst = Math.round(Math.max(45, (refDmg || 30) * 2.2) * mastery * (hasRes ? 1.40 : 1.0));
+        if (!target.isDummy) target.hp -= burst;
         target.staggerTimer = Math.max(target.staggerTimer, 1.2);
         this.hitstopTimer = Math.max(this.hitstopTimer, 0.065);
         this.screenShake = Math.max(this.screenShake, 10);
         this._sfx('shatter');
         this._spawnSparks(target.x + target.w * 0.5, target.y + target.h * 0.5, 22, '#ffae52', 0, -100);
+        this._spawnDebris(target.x + target.w * 0.5, target.y + target.h * 0.5, 6, 'crystal', '#ffae52', '#fff0c4', 0, -160);
         this._addFloatingText(target.x + target.w * 0.5, target.y - 26, 'SHATTER ' + burst + '!', '#ffae52', true);
+        if (hasRes) {
+          this._spawnFractureSplash(target, 120);
+        }
         if (this._getAffixBonus(null, 'shatter_shrapnel') > 0) {
           this._spawnShrapnelBurst(target, Math.round(burst * 0.55));
         }
-        if (target.hp <= 0) this._killTarget(target);
+        if (!target.isDummy && target.hp <= 0) this._killTarget(target);
       }
       return;
     }
@@ -2842,6 +4042,21 @@
     }
   };
 
+  GameEngine.prototype._spawnFractureSplash = function (source, radius) {
+    var sx = source.x + source.w * 0.5;
+    var sy = source.y + source.h * 0.5;
+    var targets = this._getAllTargets();
+    for (var i = 0; i < targets.length; i++) {
+      var t = targets[i];
+      if (t.uid === source.uid || t.dead) continue;
+      if (distSq(sx, sy, t.x + t.w * 0.5, t.y + t.h * 0.5) <= radius * radius) {
+        t.statuses.fracture = Math.min(4, (t.statuses.fracture || 0) + 2);
+        t.statuses.fractureTimer = 6.0;
+        this._spawnSparks(t.x + t.w * 0.5, t.y + t.h * 0.5, 5, '#ffae52', 0, -40);
+      }
+    }
+  };
+
   GameEngine.prototype._triggerVoltaicChain = function (source, dmg) {
     var range = (source.inWater || (this.biome && this.biome.hasWater)) ? 340 : 195;
     var sx = source.x + source.w * 0.5;
@@ -2854,11 +4069,12 @@
       if (t.uid === source.uid || t.dead) continue;
       if (distSq(sx, sy, t.x + t.w * 0.5, t.y + t.h * 0.5) <= range * range) {
         jumps++;
-        t.hp -= dmg;
+        if (!t.isDummy) t.hp -= dmg;
         t.hurtFlash = 0.12;
+        t.hitFlash = 0.12;
         this._spawnSparks(t.x + t.w * 0.5, t.y + t.h * 0.5, 8, '#66ccff', 0, -40);
         this._addFloatingText(t.x + t.w * 0.5, t.y - 8, '' + dmg, '#66ccff', false);
-        if (t.hp <= 0) this._killTarget(t);
+        if (!t.isDummy && t.hp <= 0) this._killTarget(t);
       }
     }
   };
@@ -2871,9 +4087,11 @@
       var t = targets[i];
       if (t.uid === source.uid || t.dead) continue;
       if (distSq(sx, sy, t.x + t.w * 0.5, t.y + t.h * 0.5) <= 150 * 150) {
-        t.hp -= dmg;
+        if (!t.isDummy) t.hp -= dmg;
+        t.hurtFlash = 0.12;
+        t.hitFlash = 0.12;
         this._addFloatingText(t.x + t.w * 0.5, t.y - 8, '' + dmg, '#ffae52', false);
-        if (t.hp <= 0) this._killTarget(t);
+        if (!t.isDummy && t.hp <= 0) this._killTarget(t);
       }
     }
   };
@@ -2895,77 +4113,87 @@
         st.cinderTick = 0.35;
         var burn = Math.round(9 * this._virtueMultiplier(['temper']));
         var inferno = st.pitch > 0;
-        if (inferno) burn *= 2; // Pitch + Cinder = +100% Inferno crit!
-        t.hp -= burn;
+        if (inferno) burn *= 2;
+        if (!t.isDummy) t.hp -= burn;
         this._spawnSparks(t.x + t.w * 0.5, t.y + 10, inferno ? 5 : 2, inferno ? '#ff4e1a' : '#ff8c3a', 0, -50);
         this._addFloatingText(t.x + t.w * 0.5, t.y - 4, '' + burn + (inferno ? '!' : ''), inferno ? '#ff6a2b' : '#ff9f4d', inferno);
-        if (t.hp <= 0) this._killTarget(t);
+        if (!t.isDummy && t.hp <= 0) this._killTarget(t);
       }
     }
   };
 
   GameEngine.prototype._killTarget = function (target) {
-    if (target.dead) return;
+    if (target.dead || target.isDummy) return;
     target.dead = true;
     var cx = target.x + target.w * 0.5;
     var cy = target.y + target.h * 0.5;
-    this._spawnSparks(cx, cy, target.patterns ? 45 : 16, target.color || '#ffd480', 0, -110);
+    var isBoss = !!target.patterns;
+    this._spawnSparks(cx, cy, isBoss ? 45 : 16, target.color || '#ffd480', 0, -110);
+    // Physical bouncing metal_shard debris chunks on every kill!
+    this._spawnDebris(cx, cy, isBoss ? 18 : (target.isElite ? 12 : 7), 'metal_shard', target.color || '#8c99ad', '#e6f0ff', (target.vx || 0) * 0.4, -180);
+    if (!isBoss) {
+      this._sfx('enemy_shatter', { elite: !!target.isElite });
+    }
 
     var p = this.player;
     this.runStats.kills++;
-    // Dead Cells No-Hit Kill Streak & Flawless Milestones
+    p.biomeKills = (p.biomeKills || 0) + 1;
     p.killStreak = (p.killStreak || 0) + 1;
+    if (p.killStreak > (p.biomeBestStreak || 0)) {
+      p.biomeBestStreak = p.killStreak;
+    }
+
     if (p.killStreak === 15) {
       p.emberShards = (p.emberShards || 0) + 15;
-      this._emit('toast', { text: '15-KILL FLAWLESS STREAK! +15 SHARDS', kind: 'gold' });
+      this._emit('toast', { text: '+15 SHARDS', kind: 'gold' });
       this._sfx('virtue');
     } else if (p.killStreak === 30) {
       p.emberShards = (p.emberShards || 0) + 30;
-      this._emit('toast', { text: '30-KILL UNTOUCHED! +30 SHARDS', kind: 'gold' });
+      this._emit('toast', { text: '+30 SHARDS', kind: 'gold' });
       this._sfx('virtue');
     }
 
-    // Dead Cells Rapid-Kill Speed Boost (5 rapid kills -> +32% speed + cyan speed-lines!)
+    // Dead Cells Rapid-Kill Speed Boost (5 rapid kills -> +32% speed + speed_boost SFX!)
     p.rapidKillWindow = 5.5;
     p.rapidKillCount = (p.rapidKillCount || 0) + 1;
     if (p.rapidKillCount >= 5) {
       var wasActive = p.speedBoostTimer > 0;
       p.speedBoostTimer = 6.5;
       if (!wasActive) {
-        this._addFloatingText(p.x + p.w * 0.5, p.y - 26, 'SPEED BOOST!', '#5cecff', true);
-        this._sfx('perfect_dash', { pitch: 1.25 });
+        this._addFloatingText(p.x + p.w * 0.5, p.y - 26, 'SPEED BOOST', '#5cecff', true);
+        this._sfx('speed_boost');
       }
     }
 
-    // Extra impact frame punch on Elite kills
     if (target.isElite) {
       this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.045);
       this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
       if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.07);
-      this._addFloatingText(cx, cy - 18, 'ELITE SHATTERED!', '#ff5c72', true);
+      this._addFloatingText(cx, cy - 18, 'ELITE!', '#ff5c72', true);
     }
 
     if (p.curseKills > 0) {
       p.curseKills--;
       if (p.curseKills === 0) {
-        this._emit('toast', { text: 'Curse Lifted — Oath Fulfilled!', kind: 'info' });
+        this._emit('toast', { text: 'CURSE LIFTED', kind: 'info' });
         this._sfx('virtue');
       }
     }
 
-    // Relentless Edge perk: kills reduce skill cooldowns
+    // Relentless Edge perk: kills reduce skill cooldowns by 1.2s
     if (this._hasPerk('relentless_edge')) {
-      p.skillCooldowns[0] = Math.max(0, p.skillCooldowns[0] - 1.5);
-      p.skillCooldowns[1] = Math.max(0, p.skillCooldowns[1] - 1.5);
+      p.skillCooldowns[0] = Math.max(0, p.skillCooldowns[0] - 1.2);
+      p.skillCooldowns[1] = Math.max(0, p.skillCooldowns[1] - 1.2);
     }
 
-    // Drop Ember Shards & Gilded Marks
-    var shards = target.shards || target.xpShards || 3;
+    // Drop Ember Shards & Gilded Marks (honoring Seal Tier shardMult!)
+    var sealCfg = this._getSealConfig(this.sealTier);
+    var shardMult = sealCfg.shardMult || 1.0;
+    var shards = Math.max(1, Math.round((target.shards || target.xpShards || 3) * shardMult));
     var gold = target.gold || 18;
-    this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: shards, x: cx - 10, y: cy, vx: -50, vy: -180, life: 30 });
-    this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: gold, x: cx + 10, y: cy, vx: 55, vy: -195, life: 30 });
+    this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', type: 'shard', value: shards, x: cx - 10, y: cy, vx: -50, vy: -180, life: 30 });
+    this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', type: 'gold', value: gold, x: cx + 10, y: cy, vx: 55, vy: -195, life: 30 });
 
-    // Boss defeat celebration & progression
     if (this.boss && target.uid === this.boss.uid) {
       this._onBossDefeated(target);
     }
@@ -2973,12 +4201,12 @@
 
   GameEngine.prototype._onBossDefeated = function (boss) {
     this.runStats.bossesDefeated++;
+    this.fromBoss = true;
     this.hitstopTimer = 0.08;
     this.screenShake = 16;
+    this._sfx('boss_phase');
     this._sfx('shatter', { pitch: 0.75 });
-    this._sfx('boss_bell', { pitch: 1.1 });
 
-    // Final Boss or True Final Boss -> Victory!
     if (boss.id === 'astral_bell_heart') {
       this._emit('victory', {
         trueEnding: true,
@@ -2997,20 +4225,20 @@
         this.metaSave.maxSealUnlocked = this.sealTier + 1;
         unlockedNewSeal = true;
       }
-      // At Seal Tier 5, spawn gate to True Final Biome (Astral Bell-Heart)!
       if (this.sealTier >= 5) {
         this.interactables.push({
           id: 'true_final_gate',
-          kind: 'biome_exit',
+          kind: 'biome_door',
           x: (this.world.cols - 7) * TILE,
           y: (this.world.rows - 3) * TILE,
-          label: 'The Astral Bell-Heart',
-          sublabel: 'Enter True Final Biome (5S)',
+          label: 'BELL-HEART',
+          sublabel: '5S FINAL',
           targetType: 'direct_biome',
           targetBiome: 'astral_bell_heart',
+          locked: false,
           used: false
         });
-        this._emit('toast', { text: 'The Astral Bell-Heart Awaits!', kind: 'boss' });
+        this._emit('toast', { text: 'BELL-HEART OPEN', kind: 'boss' });
         this._emit('save_request', { reason: 'boss_defeat' });
         return;
       }
@@ -3027,15 +4255,14 @@
       return;
     }
 
-    // Mid-run boss defeated -> spawn Virtue Pedestal + Exit Gate to Transition Room
     var floorY = (this.world.rows - 3) * TILE;
     this.interactables.push({
       id: 'boss_virtue_reward',
       kind: 'virtue_pick',
       x: Math.floor(this.world.cols * 0.5) * TILE,
       y: floorY,
-      label: 'Guardian\'s Virtue Pedestal',
-      sublabel: 'Claim Boss Virtue',
+      label: 'VIRTUE',
+      sublabel: 'Boss Reward',
       used: false
     });
     this.interactables.push({
@@ -3043,13 +4270,13 @@
       kind: 'biome_exit',
       x: (this.world.cols - 7) * TILE,
       y: floorY,
-      label: 'Sanctuary Gate',
-      sublabel: 'Advance to Transition Room',
+      label: 'PASSAGE',
+      sublabel: 'Sanctuary',
       targetType: 'transition',
       used: false
     });
     this._emit('toast', {
-      text: boss.name + ' Shattered!' + (this.runStats.flawlessBoss ? ' (FLAWLESS!)' : ''),
+      text: this.runStats.flawlessBoss ? 'FLAWLESS!' : 'TITAN SHATTERED',
       kind: 'boss'
     });
     this._emit('save_request', { reason: 'boss_defeat' });
@@ -3060,18 +4287,23 @@
   // --------------------------------------------------------------------------
   GameEngine.prototype._damagePlayer = function (amount, srcX, srcY, sourceKind, attacker) {
     var p = this.player;
-    if (!p) return false;
+    if (!p || p.state === 'SHATTERED') return false;
 
     // Perfect Phase-Dash check!
     if (p.perfectPhaseWindow > 0 && sourceKind !== 'spike') {
       p.perfectPhaseWindow = 0;
       p.riposteTimer = 4.0;
       p.perfectPhaseRing = 0.45;
+      p.perfectPhaseTimer = 0.45;
       this.slowMoTimer = 0.18;
       this.runStats.perfectPhases++;
       this._sfx('perfect_dash');
       this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.5, 16, '#8ce8ff', 0, -50);
       this._addFloatingText(p.x + p.w * 0.5, p.y - 18, 'PERFECT PHASE!', '#8ce8ff', true);
+      if (this._hasPerk('unbroken_temper')) {
+        var pHeal = Math.max(4, Math.round(p.maxHp * 0.04));
+        p.hp = Math.min(p.maxHp, p.hp + pHeal);
+      }
       return false;
     }
 
@@ -3092,36 +4324,42 @@
       this._addFloatingText(p.x + p.w * 0.5, p.y - 18, 'PARRY!', '#ffd86b', true);
 
       if (attacker && !attacker.dead) {
+        // Parrying halts siege wheels and staggers enemies cleanly!
+        attacker.vx = -Math.sign(attacker.vx || attacker.facing) * 140;
         this._applyHitToTarget(attacker, {
-          baseDamage: (p.secondary ? p.secondary.baseDamage : 24) * 1.4,
+          baseDamage: (p.secondary ? p.secondary.baseDamage : 24) * 2.5,
           virtues: ['bastion'],
           gear: p.secondary,
           isCrit: true,
-          stagger: 1.7,
-          status: p.secondary && p.secondary.id === 'frost_buckler' ? { type: 'quench', stacks: 1 } : null
+          breaksShield: true,
+          stagger: 1.75,
+          status: p.secondary && p.secondary.id === 'frost_buckler' ? { type: 'quench', stacks: 2 } : null
         });
       }
       if (this._hasPerk('unbroken_temper')) {
-        var heal = Math.max(3, Math.round(p.maxHp * 0.03));
+        var heal = Math.max(4, Math.round(p.maxHp * 0.04));
         p.hp = Math.min(p.maxHp, p.hp + heal);
       }
       if (this._getAffixBonus(null, 'parry_voltaic') > 0 && attacker) {
-        this._triggerVoltaicChain(attacker, 28);
+        this._triggerVoltaicChain(attacker, 35);
       }
       return false;
     }
 
-    // Apply assist damage slider & Phalanx Ward mitigation
-    var dmg = Math.max(1, Math.round(amount * (this.settings.enemyDamageScale || 1.0)));
-    if (p.wardTimer > 0) dmg = Math.max(1, Math.round(dmg * 0.5));
-    if (p.blockTimer > 0) dmg = Math.max(1, Math.round(dmg * 0.35));
+    // Apply assist damage slider, Iron Resolve (-10%), Tempered Edge (+15%), Ward & Block
+    var dmg = amount * (this.settings.enemyDamageScale || 1.0);
+    if (this._hasPerk('iron_resolve')) dmg *= 0.90;
+    if (this._getAffixBonus(null, 'tempered_edge') > 0) dmg *= 1.15;
+    if (p.wardTimer > 0) dmg *= 0.5;
+    if (p.blockTimer > 0) dmg *= 0.35;
+    dmg = Math.max(1, Math.round(dmg));
 
     // Curse: any hit while cursed is fatal!
     if (p.curseKills > 0) {
       dmg = p.hp;
     }
 
-    // Dead Cells Rally pool: hold recent HP so counter-attacks can recover it
+    // Dead Cells Rally pool
     if (p.curseKills <= 0) {
       p.rallyHp = Math.max(p.rallyHp || 0, p.hp);
       p.rallyTimer = 3.2;
@@ -3129,9 +4367,14 @@
 
     p.hp -= dmg;
     p.killStreak = 0;
+    p.biomeHitTaken = true;
     p.invulnTimer = 0.72;
     p.hurtFlash = 0.25;
+    p.hitFlash = 0.25;
     p.noHitTimer = 0;
+    p.recoilX = Math.sign((p.x + p.w * 0.5) - (srcX || p.x) || -p.facing) * 7;
+    p.squashX = 1.18;
+    p.squashY = 0.84;
     this.hitFlash = 0.45;
     this.screenShake = Math.max(this.screenShake, 9);
     this.runStats.flawlessBoss = false;
@@ -3143,7 +4386,6 @@
     }
 
     if (p.hp <= 0) {
-      // Second Quench perk: survive once per run!
       if (this._hasPerk('second_quench') && !p.secondQuenchUsed && p.curseKills <= 0) {
         p.secondQuenchUsed = true;
         p.hp = Math.max(1, Math.round(p.maxHp * 0.25));
@@ -3153,8 +4395,7 @@
         return true;
       }
 
-      // Dramatic Dead Cells Sword-Shatter Death Animation (1.45s slow-mo + blade shards + bell toll!)
-      if (p.state === 'SHATTERED') return true;
+      // Dramatic Dead Cells Sword-Shatter Death Animation (8 spinning blade & guard debris chunks!)
       p.hp = 0;
       p.state = 'SHATTERED';
       p.vx = 0;
@@ -3173,8 +4414,11 @@
       var dcy = p.y + p.h * 0.5;
       this._spawnSparks(dcx, dcy, 24, '#e6f0ff', 0, -140);
       this._spawnSparks(dcx, dcy, 16, '#e03545', 0, -90);
+      this._spawnDebris(dcx, dcy, 8, 'metal_shard', '#b8c4d4', '#ffffff', 0, -210);
+      this._spawnDebris(dcx, dcy, 2, 'iron_band', '#d8b46a', '#fff0be', 0, -170);
       this.slashArcs.push({
         x: dcx, y: dcy, radius: 74, startAngle: 0, endAngle: Math.PI * 2,
+        facing: 1, style: 'ring',
         color: '#ff3b52', life: 0.42, maxLife: 0.42, crit: true
       });
       this.pendingRunEnd = {
@@ -3192,7 +4436,7 @@
     for (var i = 0; i < targets.length; i++) {
       var t = targets[i];
       if (rectOverlap(p.x - 8, p.y, p.w + 16, p.h, t.x, t.y, t.w, t.h) && t.statuses.voltaic <= 0) {
-        this._applyStatus(t, 'voltaic', 1, 20);
+        this._applyStatus(t, 'voltaic', 1, 28);
       }
     }
   };
@@ -3220,8 +4464,22 @@
   };
 
   // --------------------------------------------------------------------------
-  // Enemy AI & Physics (8 Non-Living Archetypes)
+  // Enemy AI & Physics (All 8 Non-Living Archetypes + Sparring Pillar)
   // --------------------------------------------------------------------------
+  GameEngine.prototype._isDoorBlockingSegment = function (x1, x2, y) {
+    if (!this.doors || !this.doors.length) return false;
+    var lo = Math.min(x1, x2);
+    var hi = Math.max(x1, x2);
+    for (var i = 0; i < this.doors.length; i++) {
+      var d = this.doors[i];
+      if (d.state !== 'closed') continue;
+      if (d.x + d.w > lo && d.x < hi && y >= d.y - 16 && y <= d.y + d.h + 16) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   GameEngine.prototype._updateEnemies = function (dt) {
     var p = this.player;
     var px = p.x + p.w * 0.5;
@@ -3231,17 +4489,51 @@
       var e = this.enemies[i];
       if (e.dead) continue;
 
-      if (e.hurtFlash > 0) e.hurtFlash -= dt;
+      if (e.hurtFlash > 0) e.hurtFlash = Math.max(0, e.hurtFlash - dt);
+      e.hitFlash = e.hurtFlash; // Keep renderer alias synced!
+      e.squashX = lerp(e.squashX || 1, 1.0, Math.min(1, dt * 14));
+      e.squashY = lerp(e.squashY || 1, 1.0, Math.min(1, dt * 14));
+      e.recoilX = lerp(e.recoilX || 0, 0, Math.min(1, dt * 16));
+      e.recoilY = lerp(e.recoilY || 0, 0, Math.min(1, dt * 16));
+
+      // Decay lungeTrail afterimages
+      if (e.lungeTrail && e.lungeTrail.length) {
+        for (var ti = e.lungeTrail.length - 1; ti >= 0; ti--) {
+          e.lungeTrail[ti].alpha -= dt * 5.0;
+          if (e.lungeTrail[ti].alpha <= 0) e.lungeTrail.splice(ti, 1);
+        }
+      }
+
+      // Breach / Poise gradual decay after 2.5s without hits
+      if (e.breachDecayDelay > 0) {
+        e.breachDecayDelay -= dt;
+      } else if (e.breach > 0) {
+        e.breach = Math.max(0, e.breach - 8 * dt);
+      }
+      e.stagger = e.breach || 0;
+      e.maxStagger = e.maxBreach || 45;
+
+      // Hub Iron Sparring Pillar: springs upright cleanly, never moves or attacks
+      if (e.isDummy) {
+        e.angle = lerp(e.angle || 0, 0, Math.min(1, dt * 10));
+        this._tickTargetStatuses(e, dt);
+        continue;
+      }
+
       if (e.cooldownTimer > 0) e.cooldownTimer -= dt;
-      if (e.shieldedByObelisk > 0) e.shieldedByObelisk -= dt;
+      if (e.shieldedByObelisk > 0) e.shieldedByObelisk = Math.max(0, e.shieldedByObelisk - dt);
       this._tickTargetStatuses(e, dt);
       if (e.dead) continue;
 
       // Frozen by Quench or Staggered
       if (e.statuses.quench > 0 || e.staggerTimer > 0) {
-        if (e.staggerTimer > 0) e.staggerTimer -= dt;
+        if (e.staggerTimer > 0) e.staggerTimer = Math.max(0, e.staggerTimer - dt);
+        e.telegraphProgress = 0;
+        e.parryGlint = false;
+        e.superArmor = false;
         e.vx *= 0.85;
         this._moveEnemy(e, dt);
+        if (e.staggerTimer <= 0 && e.state === 'stagger') e.state = 'chase';
         continue;
       }
 
@@ -3253,43 +4545,81 @@
       var slowMult = e.statuses.pitch > 0 ? 0.65 : 1.0;
 
       // Sleep far-away enemies for smooth 60fps
-      if (dist > 780) continue;
+      if (dist > 820) continue;
+
+      var doorBlocked = this._isDoorBlockingSegment(ex, px, ey);
 
       if (e.state === 'telegraph') {
         e.vx *= 0.82;
         e.stateTimer -= dt;
+        var tProg = clamp(1 - e.stateTimer / Math.max(0.05, e.telegraphMax || e.telegraphDur || 0.45), 0, 1);
+        e.telegraphProgress = tProg;
+        e.parryGlint = tProg >= 0.72;
+        e.recoilX = -e.facing * 7 * tProg;
+
+        // Per-archetype telegraph choreography
+        if (e.aiType === 'ranged_turret') {
+          if (tProg < 0.80) e.aimAngle = Math.atan2(dy, dx);
+        } else if (e.aiType === 'wheel_roller') {
+          e.angle = (e.angle || 0) + dt * 18 * e.facing;
+          if (Math.random() < 0.4) {
+            this._spawnSparks(ex, e.y + e.h - 2, 1, '#ff9c42', -e.facing * 120, -40);
+          }
+        } else if (e.aiType === 'hover_censer') {
+          e.angle = -e.facing * 0.55 * tProg;
+        }
+
         if (e.stateTimer <= 0) {
           e.state = 'attack';
           e.attackFired = false;
-          e.stateTimer = e.aiType === 'wheel_roller' ? 0.65 : 0.24;
+          e.attackStep = 0;
+          e.telegraphProgress = 0;
+          e.parryGlint = false;
+          e.attackDur = e.aiType === 'wheel_roller' ? 0.75 : (e.aiType === 'fast_flurry' ? 0.36 : 0.26);
+          e.stateTimer = e.attackDur;
+          e.superArmor = (e.aiType === 'shielded' || e.isElite);
         }
       } else if (e.state === 'attack') {
-        this._executeEnemyAttack(e, dx, dy, dist, slowMult);
+        e.attackProgress = clamp(1 - e.stateTimer / Math.max(0.05, e.attackDur || 0.26), 0, 1);
+        this._executeEnemyAttack(e, dx, dy, dist, slowMult, dt);
         e.stateTimer -= dt;
         if (e.stateTimer <= 0) {
           e.state = 'recover';
           e.stateTimer = 0.32;
+          e.attackProgress = 0;
+          e.superArmor = false;
           e.cooldownTimer = e.attackCooldown;
         }
       } else if (e.state === 'recover') {
         e.vx *= 0.85;
+        e.angle = lerp(e.angle || 0, 0, Math.min(1, dt * 8));
         e.stateTimer -= dt;
         if (e.stateTimer <= 0) e.state = 'chase';
       } else {
-        // Patrol / Chase
-        if (dist < 420 && Math.abs(dy) < 220) {
+        e.telegraphProgress = 0;
+        e.parryGlint = false;
+        e.superArmor = false;
+        // Patrol / Chase (closed doors block aggro sightline so enemies wait for ambush!)
+        if (!doorBlocked && dist < 440 && Math.abs(dy) < 240) {
           e.state = 'chase';
           e.facing = dx >= 0 ? 1 : -1;
+          if (e.aiType === 'ranged_turret') {
+            e.aimAngle = Math.atan2(dy, dx);
+          }
 
           if (dist <= e.range && e.cooldownTimer <= 0) {
             e.state = 'telegraph';
-            e.stateTimer = e.telegraphDur;
+            e.telegraphMax = e.telegraphDur || 0.45;
+            e.stateTimer = e.telegraphMax;
             e.vx = 0;
           } else if (e.aiType !== 'ranged_turret') {
             var desiredVx = e.facing * e.speed * slowMult;
             if (e.aiType === 'hover_censer' || e.aiType === 'support_obelisk') {
-              e.vx = lerp(e.vx, desiredVx * 0.8, dt * 4);
-              e.vy = Math.sin(this.time * 3 + e.uid) * 35;
+              var keepDist = e.aiType === 'support_obelisk' ? 200 : 140;
+              var dirMove = dist < keepDist * 0.7 ? -e.facing : (dist > keepDist * 1.2 ? e.facing : 0);
+              e.vx = lerp(e.vx, dirMove * e.speed * 0.85 * slowMult, Math.min(1, dt * 4));
+              var hoverY = (e.homeY || e.y) + Math.sin(this.time * 3 + e.uid) * 14;
+              e.vy = (hoverY - e.y) * 3.5;
             } else {
               e.vx = desiredVx;
             }
@@ -3303,7 +4633,24 @@
           }
           e.facing = e.patrolDir;
           e.vx = e.aiType === 'ranged_turret' ? 0 : e.patrolDir * e.speed * 0.45 * slowMult;
+          if (e.aiType === 'hover_censer' || e.aiType === 'support_obelisk') {
+            e.vy = Math.sin(this.time * 2.4 + e.uid) * 28;
+          }
         }
+      }
+
+      // Obelisk passive shield tether maintenance
+      if (e.aiType === 'support_obelisk') {
+        var bestAlly = null;
+        var bestD2 = 300 * 300;
+        for (var ai = 0; ai < this.enemies.length; ai++) {
+          var al = this.enemies[ai];
+          if (!al.dead && !al.isDummy && al.uid !== e.uid) {
+            var d2 = distSq(ex, ey, al.x + al.w * 0.5, al.y + al.h * 0.5);
+            if (d2 < bestD2) { bestD2 = d2; bestAlly = al; }
+          }
+        }
+        e.shieldLinkUid = bestAlly ? bestAlly.uid : null;
       }
 
       this._moveEnemy(e, dt);
@@ -3311,23 +4658,25 @@
     }
   };
 
-  GameEngine.prototype._executeEnemyAttack = function (e, dx, dy, dist, slowMult) {
+  GameEngine.prototype._executeEnemyAttack = function (e, dx, dy, dist, slowMult, dt) {
     var p = this.player;
     var ex = e.x + e.w * 0.5;
     var ey = e.y + e.h * 0.5;
 
+    // 1. Pendulum Turret (tracks & locks aimAngle, fires parryable bolt)
     if (e.aiType === 'ranged_turret') {
       if (!e.attackFired) {
         e.attackFired = true;
-        var ang = Math.atan2(dy, dx);
+        var ang = typeof e.aimAngle === 'number' ? e.aimAngle : Math.atan2(dy, dx);
+        e.recoilX = -Math.cos(ang) * 6;
         this.projectiles.push({
           uid: this.nextEntityId++,
           fromPlayer: false,
           kind: 'turret_bolt',
-          x: ex,
-          y: ey,
-          vx: Math.cos(ang) * 380,
-          vy: Math.sin(ang) * 380,
+          x: ex + Math.cos(ang) * 14,
+          y: ey + Math.sin(ang) * 14,
+          vx: Math.cos(ang) * 440,
+          vy: Math.sin(ang) * 440,
           r: 6,
           damage: e.damage,
           life: 2.2,
@@ -3338,65 +4687,169 @@
       return;
     }
 
+    // 2. Chained Censer (hovers & lobs parabolic gravity Cinder bomb!)
     if (e.aiType === 'hover_censer') {
       if (!e.attackFired) {
         e.attackFired = true;
+        e.angle = e.facing * 0.65;
         this.projectiles.push({
           uid: this.nextEntityId++,
           fromPlayer: false,
           kind: 'cinder_orb',
           x: ex,
-          y: ey + 10,
-          vx: clamp(dx * 0.8, -160, 160),
-          vy: 140,
+          y: ey + 8,
+          vx: clamp(dx * 1.15, -240, 240),
+          vy: -210,
+          gravity: 650,
           r: 8,
           damage: e.damage,
-          life: 2.0,
+          life: 2.2,
           color: '#ff6a2b'
         });
+        this._sfx('cinder', { pitch: 1.1 });
       }
       return;
     }
 
+    // 3. Monolith Obelisk (tethers shieldLinkUid + shields allies + 6-way slow astral orbs)
     if (e.aiType === 'support_obelisk') {
       if (!e.attackFired) {
         e.attackFired = true;
-        // Shield nearby constructs & fire radial pulse
         for (var j = 0; j < this.enemies.length; j++) {
           var ally = this.enemies[j];
-          if (!ally.dead && ally.uid !== e.uid && distSq(ex, ey, ally.x, ally.y) < 280 * 280) {
+          if (!ally.dead && !ally.isDummy && ally.uid !== e.uid && distSq(ex, ey, ally.x, ally.y) < 300 * 300) {
             ally.shieldedByObelisk = 3.5;
+            e.shieldLinkUid = ally.uid;
           }
         }
-        for (var k = 0; k < 4; k++) {
-          var a = k * Math.PI * 0.5 + 0.4;
+        for (var k = 0; k < 6; k++) {
+          var a = k * (Math.PI / 3) + 0.25;
           this.projectiles.push({
             uid: this.nextEntityId++,
             fromPlayer: false,
             kind: 'obelisk_orb',
             x: ex,
             y: ey,
-            vx: Math.cos(a) * 240,
-            vy: Math.sin(a) * 240,
+            vx: Math.cos(a) * 215,
+            vy: Math.sin(a) * 215,
             r: 7,
             damage: e.damage,
-            life: 2.0,
+            life: 2.4,
             color: '#b088ff'
           });
         }
+        this._sfx('voltaic', { pitch: 0.85 });
       }
       return;
     }
 
-    // Melee lunge / wheel roller / lance charge
-    if (!e.attackFired) {
-      e.attackFired = true;
-      var burst = e.aiType === 'wheel_roller' ? 380 : (e.aiType === 'lance_charge' ? 340 : 220);
-      e.vx = e.facing * burst * slowMult;
-      this._sfx('slash', { pitch: 0.78 });
+    // 4. Twin Sabers (2-hit rapid flurry with visible crimson slashArcs!)
+    if (e.aiType === 'fast_flurry') {
+      var hit1 = !e.attackFired;
+      var hit2 = (e.attackStep === 1 && e.attackProgress >= 0.50);
+      if (hit1 || hit2) {
+        e.attackFired = true;
+        e.attackStep = hit1 ? 1 : 2;
+        e.vx = e.facing * 260 * slowMult;
+        e.squashX = 1.24;
+        e.squashY = 0.82;
+        this._sfx('slash', { pitch: hit1 ? 1.15 : 1.32 });
+        this.slashArcs.push({
+          x: ex + e.facing * 12,
+          y: ey,
+          radius: 48,
+          startAngle: hit1 ? -1.1 : 1.1,
+          endAngle: hit1 ? 1.1 : -1.1,
+          facing: e.facing,
+          style: 'arc',
+          color: '#ff4b64',
+          life: 0.14,
+          maxLife: 0.14
+        });
+      }
+      var fReach = 54;
+      var fHx = e.facing > 0 ? e.x + e.w * 0.4 : e.x + e.w * 0.6 - fReach;
+      if (rectOverlap(fHx, e.y - 4, fReach, e.h + 8, p.x, p.y, p.w, p.h)) {
+        this._damagePlayer(e.damage, ex, ey, 'melee', e);
+      }
+      return;
     }
 
-    if (rectOverlap(e.x - 10, e.y, e.w + 20, e.h, p.x, p.y, p.w, p.h)) {
+    // 5. Rolling Siege-Wheel (high-speed bouncing roll with spin angle!)
+    if (e.aiType === 'wheel_roller') {
+      if (!e.attackFired) {
+        e.attackFired = true;
+        e.vx = e.facing * 380 * slowMult;
+        this._sfx('heavy_slash', { pitch: 0.72 });
+      }
+      e.angle = (e.angle || 0) + (e.vx * (dt || FIXED_DT)) / 14;
+      if (Math.random() < 0.45) {
+        e.lungeTrail.push({ x: e.x, y: e.y, alpha: 0.55 });
+        if (e.lungeTrail.length > 4) e.lungeTrail.shift();
+      }
+      if (rectOverlap(e.x - 4, e.y, e.w + 8, e.h, p.x, p.y, p.w, p.h)) {
+        this._damagePlayer(e.damage, ex, ey, 'melee', e);
+      }
+      return;
+    }
+
+    // 6. Thrusting Lance (fast horizontal pierce charge with lungeTrail & 96px reach!)
+    if (e.aiType === 'lance_charge') {
+      if (!e.attackFired) {
+        e.attackFired = true;
+        e.vx = e.facing * 420 * slowMult;
+        e.squashX = 1.28;
+        e.squashY = 0.80;
+        this._sfx('heavy_slash', { pitch: 0.95 });
+        this.slashArcs.push({
+          x: ex + e.facing * 14,
+          y: ey,
+          radius: 86,
+          startAngle: 0,
+          endAngle: 0,
+          facing: e.facing,
+          style: 'thrust',
+          color: '#ffd06b',
+          life: 0.16,
+          maxLife: 0.16
+        });
+      }
+      if (Math.random() < 0.6) {
+        e.lungeTrail.push({ x: e.x, y: e.y, alpha: 0.55 });
+        if (e.lungeTrail.length > 4) e.lungeTrail.shift();
+      }
+      var lReach = 92;
+      var lHx = e.facing > 0 ? e.x + e.w * 0.4 : e.x + e.w * 0.6 - lReach;
+      if (rectOverlap(lHx, e.y + 4, lReach, e.h - 8, p.x, p.y, p.w, p.h)) {
+        this._damagePlayer(e.damage, ex, ey, 'melee', e);
+      }
+      return;
+    }
+
+    // 7 & 8. Errant Halberd & Shield Warden (Fair directional front melee hitbox!)
+    if (!e.attackFired) {
+      e.attackFired = true;
+      e.vx = e.facing * (e.aiType === 'shielded' ? 190 : 230) * slowMult;
+      e.squashX = 1.20;
+      e.squashY = 0.86;
+      this._sfx(e.aiType === 'shielded' ? 'heavy_slash' : 'slash', { pitch: 0.78 });
+      this.slashArcs.push({
+        x: ex + e.facing * 10,
+        y: ey,
+        radius: e.aiType === 'shielded' ? 56 : 64,
+        startAngle: -1.15,
+        endAngle: 1.15,
+        facing: e.facing,
+        style: e.aiType === 'shielded' ? 'cleave' : 'arc',
+        color: e.aiType === 'shielded' ? '#ffd06b' : '#d8e4f5',
+        life: 0.16,
+        maxLife: 0.16
+      });
+    }
+
+    var mReach = e.aiType === 'shielded' ? 58 : 66;
+    var mHx = e.facing > 0 ? e.x + e.w * 0.4 : e.x + e.w * 0.6 - mReach;
+    if (rectOverlap(mHx, e.y - 4, mReach, e.h + 8, p.x, p.y, p.w, p.h)) {
       this._damagePlayer(e.damage, ex, ey, 'melee', e);
     }
   };
@@ -3409,12 +4862,38 @@
 
     var nextX = e.x + e.vx * dt;
     nextX = clamp(nextX, TILE * 2, this.world.width - TILE * 2 - e.w);
+    var hitWall = false;
     if (e.vx > 0 && this._isSolidAt(nextX + e.w, e.y + e.h * 0.5)) {
-      e.vx = e.aiType === 'wheel_roller' ? -e.vx * 0.8 : 0;
+      hitWall = true;
       e.patrolDir = -1;
     } else if (e.vx < 0 && this._isSolidAt(nextX, e.y + e.h * 0.5)) {
-      e.vx = e.aiType === 'wheel_roller' ? -e.vx * 0.8 : 0;
+      hitWall = true;
       e.patrolDir = 1;
+    }
+
+    // Closed doors block enemy movement
+    if (!hitWall && this.doors && this.doors.length) {
+      for (var di = 0; di < this.doors.length; di++) {
+        var dr = this.doors[di];
+        if (dr.state !== 'closed') continue;
+        if (rectOverlap(nextX, e.y, e.w, e.h, dr.x, dr.y, dr.w, dr.h)) {
+          hitWall = true;
+          e.patrolDir = -e.patrolDir;
+          break;
+        }
+      }
+    }
+
+    if (hitWall) {
+      if (e.aiType === 'wheel_roller') {
+        e.vx = -e.vx * 0.85;
+        e.facing = e.vx >= 0 ? 1 : -1;
+        e.squashX = 0.74;
+        e.squashY = 1.30;
+        this._sfx('hit_metal', { pitch: 0.7 });
+      } else {
+        e.vx = 0;
+      }
     } else {
       e.x = nextX;
     }
@@ -3434,32 +4913,71 @@
   };
 
   // --------------------------------------------------------------------------
-  // Multi-Phase Boss AI (All 5 Architectural & Relic Titans)
+  // Multi-Phase Boss AI (ALL 20 Patterns Across All 5 Architectural Titans!)
   // --------------------------------------------------------------------------
+  GameEngine.prototype._getBossTelegraphKind = function (pat) {
+    if (pat === 'pendulum_sweep' || pat === 'piston_charge' || pat === 'mirror_dash_slash' || pat === 'rail_charge' || pat === 'rival_dash') return 'charge';
+    if (pat === 'solar_beam_sweep' || pat === 'astrolabe_crossfire' || pat === 'light_beams' || pat === 'star_beams') return 'beam';
+    if (pat === 'sonic_rings' || pat === 'ring_collapse' || pat === 'gravity_pulse' || pat === 'parry_counter' || pat === 'astral_toll_rings') return 'ring';
+    return 'slam';
+  };
+
   GameEngine.prototype._updateBoss = function (dt) {
     var b = this.boss;
     var p = this.player;
-    if (b.hurtFlash > 0) b.hurtFlash -= dt;
+    if (b.hurtFlash > 0) b.hurtFlash = Math.max(0, b.hurtFlash - dt);
+    b.hitFlash = b.hurtFlash; // Keep renderer alias synced!
+    b.squashX = lerp(b.squashX || 1, 1.0, Math.min(1, dt * 12));
+    b.squashY = lerp(b.squashY || 1, 1.0, Math.min(1, dt * 12));
+    b.recoilX = lerp(b.recoilX || 0, 0, Math.min(1, dt * 14));
+    b.recoilY = lerp(b.recoilY || 0, 0, Math.min(1, dt * 14));
+    if (b.lungeTrail && b.lungeTrail.length) {
+      for (var ti = b.lungeTrail.length - 1; ti >= 0; ti--) {
+        b.lungeTrail[ti].alpha -= dt * 4.5;
+        if (b.lungeTrail[ti].alpha <= 0) b.lungeTrail.splice(ti, 1);
+      }
+    }
+    if (b.breachDecayDelay > 0) b.breachDecayDelay -= dt;
+    else if (b.breach > 0) b.breach = Math.max(0, b.breach - 10 * dt);
+    b.stagger = b.breach || 0;
+    b.maxStagger = b.maxBreach || 240;
+
     this._tickTargetStatuses(b, dt);
     if (b.dead) return;
 
-    // Phase escalation
+    // 0.8s boss entrance beat before combat opens
+    if (this.bossIntroTimer > 0) return;
+
+    // Phase escalation with phase-break stagger & radial knockback!
     var hpPct = b.hp / b.maxHp;
-    if (b.maxPhases >= 3 && hpPct <= 0.33 && b.phase < 3) {
+    if (b.maxPhases >= 3 && hpPct <= 0.34 && b.phase < 3) {
       b.phase = 3;
-      this._sfx('boss_bell', { pitch: 0.75 });
-      this.screenShake = 12;
-      this._emit('toast', { text: b.name + ' — Final Phase!', kind: 'boss' });
-    } else if (hpPct <= 0.55 && b.phase < 2) {
+      b.staggerTimer = 1.25;
+      b.parryStance = false;
+      b.state = 'recover';
+      b.stateTimer = 0.8;
+      this._sfx('boss_phase');
+      this.screenShake = 14;
+      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 28, b.color, 0, -110);
+      this._emit('toast', { text: 'PHASE III', kind: 'boss' });
+    } else if (hpPct <= 0.58 && b.phase < 2) {
       b.phase = 2;
-      this._sfx('boss_bell', { pitch: 0.88 });
-      this.screenShake = 10;
-      this._emit('toast', { text: b.name + ' — Phase II', kind: 'boss' });
+      b.staggerTimer = 1.15;
+      b.parryStance = false;
+      b.state = 'recover';
+      b.stateTimer = 0.8;
+      this._sfx('boss_phase');
+      this.screenShake = 12;
+      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 22, b.color, 0, -90);
+      this._emit('toast', { text: 'PHASE II', kind: 'boss' });
     }
 
     if (b.staggerTimer > 0) {
-      b.staggerTimer -= dt;
+      b.staggerTimer = Math.max(0, b.staggerTimer - dt);
       b.vx *= 0.85;
+      b.parryStance = false;
+      b.telegraphProgress = 0;
+      b.parryGlint = false;
       return;
     }
 
@@ -3467,64 +4985,107 @@
     var by = b.y + b.h * 0.5;
     var px = p.x + p.w * 0.5;
     var py = p.y + p.h * 0.5;
-    var pace = b.phase >= 2 ? 1.25 : 1.0;
+    var pace = b.phase === 3 ? 1.42 : (b.phase === 2 ? 1.22 : 1.0);
 
     b.stateTimer -= dt * pace;
 
     if (b.state === 'idle') {
       b.facing = px < bx ? -1 : 1;
-      // Hover smoothly toward tactical range
-      var targetX = clamp(px + (bx > px ? 210 : -210), TILE * 4, this.world.width - TILE * 4 - b.w);
+      b.parryStance = false;
+      var targetX = clamp(px + (bx > px ? 220 : -220), TILE * 4, this.world.width - TILE * 4 - b.w);
       b.x = lerp(b.x, targetX, dt * 1.6 * pace);
-      b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.2) * 18, dt * 3);
+      if (!b.grounded) {
+        b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.2) * 18, dt * 3);
+      } else {
+        b.y = lerp(b.y, b.homeY, dt * 8);
+      }
 
       if (b.stateTimer <= 0) {
         b.activePattern = b.patterns[b.patternIndex % b.patterns.length];
         b.patternIndex++;
         b.state = 'telegraph';
-        b.stateTimer = 0.62;
-        b.telegraphTimer = 0.62;
+        b.telegraphMax = b.activePattern === 'parry_counter' ? 0.35 : 0.62;
+        b.stateTimer = b.telegraphMax;
+        b.telegraphTimer = b.telegraphMax;
         b.attackFired = false;
-        this._sfx('boss_bell', { pitch: 1.25 });
+        b.attackStep = 0;
+        b.aimAngle = Math.atan2(py - by, px - bx);
+        this._sfx('boss_telegraph', { kind: this._getBossTelegraphKind(b.activePattern) });
       }
     } else if (b.state === 'telegraph') {
       b.telegraphTimer = Math.max(0, b.stateTimer);
+      b.telegraphProgress = clamp(1 - b.stateTimer / Math.max(0.05, b.telegraphMax || 0.62), 0, 1);
+      b.parryGlint = b.telegraphProgress >= 0.72;
+      if (b.telegraphProgress < 0.75) {
+        b.aimAngle = Math.atan2(py - by, px - bx);
+      }
       if (b.stateTimer <= 0) {
         b.state = 'attack';
-        b.stateTimer = 0.72;
+        b.telegraphProgress = 0;
+        b.parryGlint = false;
+        b.attackDur = (b.activePattern === 'fracture_crescendo' || b.activePattern === 'solar_beam_sweep') ? 1.1 : 0.78;
+        b.stateTimer = b.attackDur;
       }
     } else if (b.state === 'attack') {
+      b.attackProgress = clamp(1 - b.stateTimer / Math.max(0.05, b.attackDur || 0.78), 0, 1);
       this._executeBossPattern(b, bx, by, px, py, dt);
       if (b.stateTimer <= 0) {
         b.state = 'recover';
-        b.stateTimer = 0.75;
+        b.parryStance = false;
+        b.attackProgress = 0;
+        // Fracture Crescendo ends in a generous 1.4s expose window!
+        if (b.activePattern === 'fracture_crescendo') {
+          b.staggerTimer = 1.4;
+          b.stateTimer = 0.5;
+        } else {
+          b.stateTimer = 0.72;
+        }
       }
     } else if (b.state === 'recover') {
       b.vx *= 0.85;
-      b.y = lerp(b.y, b.homeY, dt * 3.5);
+      b.y = lerp(b.y, b.homeY, dt * 4.0);
+      b.angle = lerp(b.angle || 0, 0, Math.min(1, dt * 6));
       if (b.stateTimer <= 0) {
         b.state = 'idle';
-        b.stateTimer = 0.85;
+        b.stateTimer = 0.82;
       }
     }
 
-    // Contact hazard during active charge patterns
-    if (b.state === 'attack' && rectOverlap(b.x + 8, b.y + 8, b.w - 16, b.h - 16, p.x, p.y, p.w, p.h)) {
+    // Contact hazard during active charge/slam patterns
+    if (b.state === 'attack' && !b.parryStance && rectOverlap(b.x + 8, b.y + 8, b.w - 16, b.h - 16, p.x, p.y, p.w, p.h)) {
       this._damagePlayer(b.damage, bx, by, 'boss_contact', b);
     }
   };
 
   GameEngine.prototype._executeBossPattern = function (b, bx, by, px, py, dt) {
-    var pat = b.activePattern || 'bell_slam';
+    var pat = b.activePattern || 'bell_slam_wave';
     var floorY = (this.world.rows - 3) * TILE;
+    var p = this.player;
 
-    if (pat === 'bell_slam' || pat === 'piston_slam' || pat === 'fracture_wave') {
-      // Slam down and send twin floor shockwaves
-      b.y = lerp(b.y, floorY - b.h, dt * 14);
-      if (!b.attackFired && b.y >= floorY - b.h - 16) {
+    // --- 1. TOLLING BELFRY PATTERNS ---
+    if (pat === 'pendulum_sweep') {
+      // Wide pendulum arc sweep low across arena
+      if (!b.attackFired) {
         b.attackFired = true;
+        b.vx = (px >= bx ? 1 : -1) * (470 + b.phase * 55);
+        this._sfx('heavy_slash', { pitch: 0.65 });
+      }
+      b.x = clamp(b.x + b.vx * dt, TILE * 3, this.world.width - TILE * 3 - b.w);
+      b.y = lerp(b.y, floorY - b.h - 6, dt * 8);
+      b.angle = Math.sin(b.attackProgress * Math.PI) * Math.sign(b.vx) * 0.45;
+      return;
+    }
+
+    if (pat === 'bell_slam_wave' || pat === 'bell_slam') {
+      // Hover over player then slam floor sending twin shockwaves!
+      b.y = lerp(b.y, floorY - b.h, dt * 15);
+      if (!b.attackFired && b.y >= floorY - b.h - 18) {
+        b.attackFired = true;
+        b.squashX = 1.28;
+        b.squashY = 0.76;
         this.screenShake = 12;
         this._sfx('plunge');
+        this._spawnDebris(bx, floorY - 6, 8, 'stone_chunk', '#697285', '#b0bcd4', 0, -170);
         for (var dir = -1; dir <= 1; dir += 2) {
           this.projectiles.push({
             uid: this.nextEntityId++,
@@ -3532,7 +5093,7 @@
             kind: 'shockwave',
             x: bx + dir * 24,
             y: floorY - 14,
-            vx: dir * (310 + b.phase * 45),
+            vx: dir * (320 + b.phase * 50),
             vy: 0,
             r: 14,
             damage: b.damage,
@@ -3544,20 +5105,23 @@
       return;
     }
 
-    if (pat === 'sonic_ring' || pat === 'voltaic_nova' || pat === 'astral_toll' || pat === 'monolith_ring') {
-      if (!b.attackFired) {
+    if (pat === 'sonic_rings' || pat === 'sonic_ring') {
+      // 2 staggered expanding parryable rings
+      if ((b.attackStep === 0) || (b.attackStep === 1 && b.attackProgress >= 0.48)) {
+        b.attackStep++;
         b.attackFired = true;
-        var count = 8 + b.phase * 2;
+        var count = 9 + b.phase * 2;
+        this._sfx('boss_telegraph', { kind: 'ring' });
         for (var i = 0; i < count; i++) {
-          var a = (i / count) * Math.PI * 2 + this.time;
+          var a = (i / count) * Math.PI * 2 + b.attackStep * 0.25;
           this.projectiles.push({
             uid: this.nextEntityId++,
             fromPlayer: false,
             kind: 'boss_orb',
             x: bx,
             y: by,
-            vx: Math.cos(a) * (230 + b.phase * 35),
-            vy: Math.sin(a) * (230 + b.phase * 35),
+            vx: Math.cos(a) * (230 + b.phase * 30),
+            vy: Math.sin(a) * (230 + b.phase * 30),
             r: 9,
             damage: b.damage,
             life: 3.0,
@@ -3568,10 +5132,10 @@
       return;
     }
 
-    if (pat === 'clapper_rain' || pat === 'coal_barrage' || pat === 'chain_pylons') {
+    if (pat === 'clapper_rain') {
       if (!b.attackFired) {
         b.attackFired = true;
-        var drops = 5 + b.phase * 2;
+        var drops = 6 + b.phase * 2;
         for (var d = 0; d < drops; d++) {
           var dx = TILE * 4 + (d + 0.5) * ((this.world.width - TILE * 8) / drops);
           this.projectiles.push({
@@ -3580,8 +5144,8 @@
             kind: 'rain_drop',
             x: dx,
             y: TILE * 3,
-            vx: (Math.random() - 0.5) * 40,
-            vy: 290 + b.phase * 45,
+            vx: 0,
+            vy: 310 + b.phase * 45,
             r: 10,
             damage: b.damage,
             life: 2.5,
@@ -3592,41 +5156,453 @@
       return;
     }
 
-    if (pat === 'rail_charge' || pat === 'pendulum_sweep' || pat === 'rival_dash' || pat === 'ring_dash') {
+    // --- 2. CRUCIBLE MAW PATTERNS ---
+    if (pat === 'piston_charge' || pat === 'rail_charge') {
       if (!b.attackFired) {
         b.attackFired = true;
-        b.vx = (px >= bx ? 1 : -1) * (460 + b.phase * 60);
+        b.vx = (px >= bx ? 1 : -1) * (520 + b.phase * 65);
+        this._sfx('heavy_slash', { pitch: 0.6 });
       }
-      b.x = clamp(b.x + b.vx * dt, TILE * 3, this.world.width - TILE * 3 - b.w);
+      var nextBx = b.x + b.vx * dt;
+      if (nextBx <= TILE * 3 || nextBx >= this.world.width - TILE * 3 - b.w) {
+        // Wall crash briefly staggers the Crucible Maw!
+        b.x = clamp(nextBx, TILE * 3, this.world.width - TILE * 3 - b.w);
+        b.vx = 0;
+        b.staggerTimer = 0.85;
+        b.squashX = 0.76;
+        b.squashY = 1.26;
+        this.screenShake = 12;
+        this._sfx('shatter', { pitch: 0.8 });
+        this._spawnDebris(bx, by, 8, 'stone_chunk', '#6e4c3d', '#ff8c42', 0, -160);
+      } else {
+        b.x = nextBx;
+      }
       return;
     }
 
-    // Targeted volley (spear_volley, light_beams, slag_wave, rival_combo, edict_barrage, star_beams)
-    if (!b.attackFired) {
-      b.attackFired = true;
-      var baseAng = Math.atan2(py - by, px - bx);
-      var volley = 3 + b.phase;
-      for (var v = 0; v < volley; v++) {
-        var spread = (v - (volley - 1) * 0.5) * 0.22;
+    if (pat === 'slag_surge' || pat === 'slag_wave') {
+      if (!b.attackFired) {
+        b.attackFired = true;
+        this._sfx('cinder', { pitch: 0.7 });
+        for (var sDir = -1; sDir <= 1; sDir += 2) {
+          for (var wv = 0; wv < 2; wv++) {
+            this.projectiles.push({
+              uid: this.nextEntityId++,
+              fromPlayer: false,
+              kind: 'shockwave',
+              x: bx + sDir * (20 + wv * 34),
+              y: floorY - 14,
+              vx: sDir * (280 + wv * 70 + b.phase * 35),
+              vy: 0,
+              r: 15,
+              damage: b.damage,
+              life: 2.8,
+              color: '#ff6624'
+            });
+          }
+        }
+      }
+      return;
+    }
+
+    if (pat === 'coal_barrage') {
+      // Parabolic gravity slag boulders (parryable!)
+      if (!b.attackFired) {
+        b.attackFired = true;
+        var coals = 4 + b.phase;
+        for (var ci = 0; ci < coals; ci++) {
+          var spreadVx = (px >= bx ? 1 : -1) * (150 + ci * 85);
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'cinder_orb',
+            x: bx,
+            y: by - 12,
+            vx: spreadVx,
+            vy: -360 - (ci % 2) * 80,
+            gravity: 780,
+            r: 11,
+            damage: b.damage,
+            life: 2.8,
+            color: '#ff732e'
+          });
+        }
+      }
+      return;
+    }
+
+    if (pat === 'vent_eruption') {
+      // 4-5 vertical furnace geyser columns erupting upward from floor grates!
+      if (!b.attackFired) {
+        b.attackFired = true;
+        this._sfx('cinder', { pitch: 0.65 });
+        this.screenShake = 9;
+        var vents = 3 + b.phase;
+        for (var vi = 0; vi < vents; vi++) {
+          var vx = TILE * 5 + (vi + 0.5) * ((this.world.width - TILE * 10) / vents);
+          for (var seg = 0; seg < 3; seg++) {
+            this.projectiles.push({
+              uid: this.nextEntityId++,
+              fromPlayer: false,
+              kind: 'cinder_orb',
+              x: vx,
+              y: floorY - 12 - seg * 26,
+              vx: 0,
+              vy: -340 - seg * 45,
+              r: 12,
+              damage: b.damage,
+              life: 1.5,
+              color: '#ff5a1f'
+            });
+          }
+        }
+      }
+      return;
+    }
+
+    // --- 3. ASTROLABE SOVEREIGN PATTERNS ---
+    if (pat === 'solar_beam_sweep' || pat === 'light_beams') {
+      // Rotating beam volley sweeping 120 degrees
+      var stepIdx = Math.floor(b.attackProgress * 5);
+      if (stepIdx > b.attackStep) {
+        b.attackStep = stepIdx;
+        var sweepAng = b.aimAngle - 0.8 + b.attackProgress * 1.6;
+        this._sfx('voltaic', { pitch: 1.2 + b.attackProgress * 0.3 });
+        for (var segB = 0; segB < 2; segB++) {
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'boss_spear',
+            x: bx + Math.cos(sweepAng) * (32 + segB * 24),
+            y: by + Math.sin(sweepAng) * (32 + segB * 24),
+            vx: Math.cos(sweepAng) * (410 + b.phase * 35),
+            vy: Math.sin(sweepAng) * (410 + b.phase * 35),
+            r: 8,
+            damage: b.damage,
+            life: 2.2,
+            color: '#ffe58f'
+          });
+        }
+      }
+      return;
+    }
+
+    if (pat === 'orbiting_spears' || pat === 'spear_volley') {
+      // Sequential brass spears launching toward player
+      var sIdx = Math.floor(b.attackProgress * (3 + b.phase));
+      if (sIdx > b.attackStep) {
+        b.attackStep = sIdx;
+        var sAng = Math.atan2(py - by, px - bx);
+        var ox = bx + Math.cos(sIdx * 1.1) * 48;
+        var oy = by + Math.sin(sIdx * 1.1) * 48;
+        this._sfx('slash', { pitch: 1.25 });
+        this.projectiles.push({
+          uid: this.nextEntityId++,
+          fromPlayer: false,
+          kind: 'boss_spear',
+          x: ox,
+          y: oy,
+          vx: Math.cos(sAng) * (400 + b.phase * 40),
+          vy: Math.sin(sAng) * (400 + b.phase * 40),
+          r: 8,
+          damage: b.damage,
+          life: 2.6,
+          color: '#f2cf6d'
+        });
+      }
+      return;
+    }
+
+    if (pat === 'ring_collapse' || pat === 'voltaic_nova') {
+      // Outer ring of 10 orbs contracting inward with a 60-deg safe gap!
+      if (!b.attackFired) {
+        b.attackFired = true;
+        var gapAngle = Math.atan2(py - by, px - bx);
+        for (var ri = 0; ri < 10; ri++) {
+          var ra = (ri / 10) * Math.PI * 2;
+          if (Math.abs(Math.atan2(Math.sin(ra - gapAngle), Math.cos(ra - gapAngle))) < 0.45) continue;
+          var rx0 = px + Math.cos(ra) * 230;
+          var ry0 = clamp(py + Math.sin(ra) * 190, TILE * 3, floorY - 16);
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'boss_orb',
+            x: rx0,
+            y: ry0,
+            vx: -Math.cos(ra) * (190 + b.phase * 25),
+            vy: -Math.sin(ra) * (190 + b.phase * 25),
+            r: 8,
+            damage: b.damage,
+            life: 2.4,
+            color: '#7cc6ff'
+          });
+        }
+      }
+      return;
+    }
+
+    if (pat === 'gravity_pulse') {
+      // Gentle inward pull followed by radial shockwave release!
+      if (b.attackProgress < 0.55) {
+        var gdx = bx - px;
+        var gdy = by - py;
+        var gd = Math.sqrt(gdx * gdx + gdy * gdy) || 1;
+        p.vx += (gdx / gd) * 420 * dt;
+      } else if (!b.attackFired) {
+        b.attackFired = true;
+        this.screenShake = 10;
+        this._sfx('voltaic', { pitch: 0.75 });
+        for (var gi = 0; gi < 10; gi++) {
+          var ga = (gi / 10) * Math.PI * 2;
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'boss_orb',
+            x: bx,
+            y: by,
+            vx: Math.cos(ga) * 280,
+            vy: Math.sin(ga) * 280,
+            r: 9,
+            damage: b.damage,
+            life: 2.2,
+            color: '#c9a6ff'
+          });
+        }
+      }
+      return;
+    }
+
+    // --- 4. EDICT CHAMPION (MIRROR RIVAL) PATTERNS ---
+    if (pat === 'mirror_dash_slash' || pat === 'rival_dash' || pat === 'rival_combo') {
+      // Rapid 2-hit (3-hit in P2+) rival dash-slash across player with crimson smear!
+      var maxHits = b.phase >= 2 ? 3 : 2;
+      var dashBeat = Math.floor(b.attackProgress * maxHits);
+      if (dashBeat >= b.attackStep && b.attackStep < maxHits) {
+        b.attackStep++;
+        b.facing = px >= bx ? 1 : -1;
+        b.vx = b.facing * (540 + b.phase * 50);
+        this._sfx('heavy_slash', { pitch: 0.95 + b.attackStep * 0.1 });
+        this.slashArcs.push({
+          x: bx + b.facing * 24,
+          y: by,
+          radius: 96,
+          startAngle: -1.4,
+          endAngle: 1.4,
+          facing: b.facing,
+          style: 'cleave',
+          color: '#ff3b52',
+          life: 0.18,
+          maxLife: 0.18
+        });
+      }
+      b.x = clamp(b.x + b.vx * dt, TILE * 3, this.world.width - TILE * 3 - b.w);
+      b.vx *= 0.92;
+      if (Math.random() < 0.6) {
+        b.lungeTrail.push({ x: b.x, y: b.y, alpha: 0.6 });
+        if (b.lungeTrail.length > 4) b.lungeTrail.shift();
+      }
+      return;
+    }
+
+    if (pat === 'parry_counter') {
+      // Raises glowing crimson ward — frontal light hits trigger counter; behind/heavy punishes!
+      b.parryStance = true;
+      b.vx *= 0.8;
+      return;
+    }
+
+    if (pat === 'chained_pillars' || pat === 'chain_pylons') {
+      if (!b.attackFired) {
+        b.attackFired = true;
+        var pillars = 3 + b.phase;
+        for (var pi = 0; pi < pillars; pi++) {
+          var pxCol = TILE * 5 + (pi + 0.5) * ((this.world.width - TILE * 10) / pillars);
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'rain_drop',
+            x: pxCol,
+            y: TILE * 3,
+            vx: 0,
+            vy: 360 + b.phase * 40,
+            r: 12,
+            damage: b.damage,
+            life: 2.2,
+            color: '#e85d4a'
+          });
+        }
+      }
+      return;
+    }
+
+    if (pat === 'seal_barrage' || pat === 'edict_barrage') {
+      // 5-7 spinning crimson greatsword-projection fan (reflectable!)
+      if (!b.attackFired) {
+        b.attackFired = true;
+        var baseA = Math.atan2(py - by, px - bx);
+        var fanCount = 4 + b.phase;
+        this._sfx('heavy_slash', { pitch: 0.85 });
+        for (var fi = 0; fi < fanCount; fi++) {
+          var spA = (fi - (fanCount - 1) * 0.5) * 0.20;
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'boss_spear',
+            x: bx,
+            y: by,
+            vx: Math.cos(baseA + spA) * (360 + b.phase * 40),
+            vy: Math.sin(baseA + spA) * (360 + b.phase * 40),
+            r: 9,
+            damage: b.damage,
+            life: 2.8,
+            color: '#ff4b64'
+          });
+        }
+      }
+      return;
+    }
+
+    // --- 5. ASTRAL BELL-HEART (5S TRUE FINAL BOSS) PATTERNS ---
+    if (pat === 'astral_toll_rings' || pat === 'astral_toll' || pat === 'monolith_ring') {
+      var ringBeat = Math.floor(b.attackProgress * 3);
+      if (ringBeat >= b.attackStep && b.attackStep < 3) {
+        b.attackStep++;
+        var rCnt = 10 + b.phase * 2;
+        this._sfx('boss_telegraph', { kind: 'ring' });
+        for (var ai = 0; ai < rCnt; ai++) {
+          var aa = (ai / rCnt) * Math.PI * 2 + b.attackStep * 0.22;
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'boss_orb',
+            x: bx,
+            y: by,
+            vx: Math.cos(aa) * (240 + b.phase * 30),
+            vy: Math.sin(aa) * (240 + b.phase * 30),
+            r: 9,
+            damage: b.damage,
+            life: 3.0,
+            color: '#f5d97e'
+          });
+        }
+      }
+      return;
+    }
+
+    if (pat === 'astrolabe_crossfire' || pat === 'star_beams') {
+      if (!b.attackFired) {
+        b.attackFired = true;
+        this._sfx('voltaic', { pitch: 1.1 });
+        var dirs = b.phase >= 2 ? 8 : 4;
+        var offset = (b.patternIndex % 2) * (Math.PI / 4);
+        for (var ci2 = 0; ci2 < dirs; ci2++) {
+          var ca = offset + (ci2 / dirs) * Math.PI * 2;
+          for (var r2 = 0; r2 < 2; r2++) {
+            this.projectiles.push({
+              uid: this.nextEntityId++,
+              fromPlayer: false,
+              kind: 'boss_spear',
+              x: bx + Math.cos(ca) * (24 + r2 * 28),
+              y: by + Math.sin(ca) * (24 + r2 * 28),
+              vx: Math.cos(ca) * (390 + b.phase * 35),
+              vy: Math.sin(ca) * (390 + b.phase * 35),
+              r: 8,
+              damage: b.damage,
+              life: 2.6,
+              color: '#88e0ff'
+            });
+          }
+        }
+      }
+      return;
+    }
+
+    if (pat === 'chain_shatter_rain') {
+      if (!b.attackFired) {
+        b.attackFired = true;
+        var blades = 7 + b.phase * 2;
+        for (var bi = 0; bi < blades; bi++) {
+          var rxB = TILE * 4 + (bi + 0.5) * ((this.world.width - TILE * 8) / blades);
+          this.projectiles.push({
+            uid: this.nextEntityId++,
+            fromPlayer: false,
+            kind: 'rain_drop',
+            x: rxB,
+            y: TILE * 3,
+            vx: (bi % 2 === 0 ? 1 : -1) * 55,
+            vy: 330 + b.phase * 40,
+            r: 10,
+            damage: b.damage,
+            life: 2.6,
+            color: '#f5d97e'
+          });
+        }
+      }
+      return;
+    }
+
+    // fracture_crescendo (Signature 3-beat slam -> radial ring -> targeted spear finale!)
+    if (b.attackStep === 0) {
+      b.attackStep = 1;
+      this.screenShake = 12;
+      this._sfx('plunge');
+      for (var dC = -1; dC <= 1; dC += 2) {
+        this.projectiles.push({
+          uid: this.nextEntityId++,
+          fromPlayer: false,
+          kind: 'shockwave',
+          x: bx + dC * 24,
+          y: floorY - 14,
+          vx: dC * 360,
+          vy: 0,
+          r: 14,
+          damage: b.damage,
+          life: 2.4,
+          color: '#f5d97e'
+        });
+      }
+    } else if (b.attackStep === 1 && b.attackProgress >= 0.42) {
+      b.attackStep = 2;
+      this._sfx('boss_telegraph', { kind: 'ring' });
+      for (var rC = 0; rC < 10; rC++) {
+        var aC = (rC / 10) * Math.PI * 2;
+        this.projectiles.push({
+          uid: this.nextEntityId++,
+          fromPlayer: false,
+          kind: 'boss_orb',
+          x: bx,
+          y: by,
+          vx: Math.cos(aC) * 260,
+          vy: Math.sin(aC) * 260,
+          r: 9,
+          damage: b.damage,
+          life: 2.5,
+          color: '#7cc6ff'
+        });
+      }
+    } else if (b.attackStep === 2 && b.attackProgress >= 0.78) {
+      b.attackStep = 3;
+      var angF = Math.atan2(py - by, px - bx);
+      for (var spF = -2; spF <= 2; spF++) {
         this.projectiles.push({
           uid: this.nextEntityId++,
           fromPlayer: false,
           kind: 'boss_spear',
           x: bx,
           y: by,
-          vx: Math.cos(baseAng + spread) * (350 + b.phase * 40),
-          vy: Math.sin(baseAng + spread) * (350 + b.phase * 40),
+          vx: Math.cos(angF + spF * 0.16) * 410,
+          vy: Math.sin(angF + spF * 0.16) * 410,
           r: 8,
           damage: b.damage,
-          life: 2.8,
-          color: b.color
+          life: 2.6,
+          color: '#ffd86b'
         });
       }
     }
   };
 
   // --------------------------------------------------------------------------
-  // Projectiles, Deployables, Pickups & Particles
+  // Projectiles, Deployables, Pickups, Bouncing Debris & Forge Shard Streams
   // --------------------------------------------------------------------------
   GameEngine.prototype._updateProjectiles = function (dt) {
     var p = this.player;
@@ -3635,11 +5611,23 @@
     for (var i = this.projectiles.length - 1; i >= 0; i--) {
       var pr = this.projectiles[i];
       pr.life -= dt;
+      if (pr.gravity) pr.vy += pr.gravity * dt;
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
 
-      if (pr.life <= 0 || this._isSolidAt(pr.x, pr.y)) {
-        this._spawnSparks(pr.x, pr.y, 4, pr.color || '#ffd480', -pr.vx * 0.15, -40);
+      var hitClosedDoor = false;
+      if (!pr.fromPlayer && this.doors && this.doors.length) {
+        for (var di = 0; di < this.doors.length; di++) {
+          var dr = this.doors[di];
+          if (dr.state === 'closed' && rectOverlap(pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2, dr.x, dr.y, dr.w, dr.h)) {
+            hitClosedDoor = true;
+            break;
+          }
+        }
+      }
+
+      if (pr.life <= 0 || hitClosedDoor || this._isSolidAt(pr.x, pr.y)) {
+        this._spawnSparks(pr.x, pr.y, pr.kind === 'cinder_orb' ? 10 : 4, pr.color || '#ffd480', -pr.vx * 0.15, -60);
         this.projectiles.splice(i, 1);
         continue;
       }
@@ -3653,10 +5641,12 @@
             if (this._hasPerk('keen_distance') && Math.abs(pr.x - (pr.startX || pr.x)) > 180) {
               dmg *= 1.25;
             }
+            var isLongbowCrit = (pr.kind === 'oath_longbow' && Math.abs(pr.x - (pr.startX || pr.x)) >= 220);
             this._applyHitToTarget(t, {
               baseDamage: dmg,
               virtues: pr.virtues || ['acuity'],
               gear: pr.gear || null,
+              isCrit: isLongbowCrit,
               status: pr.status || null
             });
             if (pr.pierce && pr.pierce > 0) {
@@ -3701,7 +5691,10 @@
             } else if (d.kind === 'voltaic_spire') {
               this._applyHitToTarget(t, { baseDamage: d.damage, virtues: d.virtues, gear: d.gear, status: { type: 'voltaic', stacks: 1 } });
             } else if (d.kind === 'caltrops') {
-              this._applyHitToTarget(t, { baseDamage: d.damage, virtues: d.virtues, gear: d.gear, status: { type: 'fracture', stacks: 1 } });
+              // Caltrops halt & stagger Rolling Siege-Wheels!
+              var haltStagger = t.aiType === 'wheel_roller' ? 1.6 : 0;
+              if (haltStagger > 0) t.vx = 0;
+              this._applyHitToTarget(t, { baseDamage: d.damage, virtues: d.virtues, gear: d.gear, stagger: haltStagger, status: { type: 'corrode', stacks: 2 } });
             }
           }
         }
@@ -3735,7 +5728,6 @@
         pk.vy = 0;
       }
 
-      // Magnetic pull toward player
       var d2 = distSq(pk.x, pk.y, px, py);
       if (d2 < 120 * 120) {
         pk.x = lerp(pk.x, px, dt * 9);
@@ -3744,14 +5736,145 @@
       if (d2 < 28 * 28) {
         if (pk.kind === 'shard') {
           p.emberShards += pk.value;
-          this._addFloatingText(px, p.y - 10, '+' + pk.value + ' Shards', '#ff9d52', false);
+          this._addFloatingText(px, p.y - 10, '+' + pk.value, '#ff9d52', false);
+          this._sfx('shard_collect');
         } else if (pk.kind === 'gold') {
           p.gold += pk.value;
           this._addFloatingText(px, p.y - 10, '+' + pk.value + 'g', '#ffd86b', false);
+          this._sfx('gold_collect');
         }
-        this._sfx('ui_tap', { pitch: 1.3 });
         this.pickups.splice(i, 1);
       }
+    }
+  };
+
+  // Physical Bouncing Debris Chunks (max 90, gravity 1180, tile bounce 0.46)
+  GameEngine.prototype._spawnDebris = function (x, y, count, kind, color, highlight, vxBias, vyBias) {
+    for (var i = 0; i < count; i++) {
+      if (this.debris.length >= 90) this.debris.shift();
+      var maxL = 2.4 + Math.random() * 1.1;
+      this.debris.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: (vxBias || 0) + (Math.random() - 0.5) * 280,
+        vy: (vyBias || -120) + (Math.random() - 0.5) * 160,
+        w: kind === 'timber' ? (6 + Math.random() * 6) : (3 + Math.random() * 4),
+        h: kind === 'timber' ? (3 + Math.random() * 2) : (3 + Math.random() * 4),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 16,
+        color: color || '#8c99ad',
+        highlight: highlight || '#e6f0ff',
+        kind: kind || 'metal_shard',
+        bounces: 0,
+        life: maxL,
+        maxLife: maxL
+      });
+    }
+  };
+
+  GameEngine.prototype._updateDebris = function (dt) {
+    if (!this.debris || !this.debris.length) return;
+    for (var i = this.debris.length - 1; i >= 0; i--) {
+      var db = this.debris[i];
+      db.life -= dt;
+      if (db.life <= 0) {
+        this.debris.splice(i, 1);
+        continue;
+      }
+      db.vy = Math.min(720, db.vy + 1180 * dt);
+      var nx = db.x + db.vx * dt;
+      var ny = db.y + db.vy * dt;
+
+      if (this._isSolidAt(nx, db.y)) {
+        db.vx = -db.vx * 0.46;
+      } else {
+        db.x = nx;
+      }
+
+      var row = Math.floor((ny + db.h * 0.5) / TILE);
+      var col = Math.floor(db.x / TILE);
+      var tileBelow = this._tileAt(col, row);
+      if (db.vy > 0 && (tileBelow === T_SOLID || tileBelow === T_PLATFORM || tileBelow === T_BREAKABLE)) {
+        db.y = row * TILE - db.h * 0.5;
+        db.vy = -db.vy * 0.46;
+        db.vx *= 0.62;
+        db.vrot *= 0.65;
+        db.bounces++;
+        if (Math.abs(db.vy) < 42) {
+          db.vy = 0;
+          db.vrot = 0;
+        }
+      } else {
+        db.y = ny;
+      }
+      db.rot += db.vrot * dt;
+    }
+  };
+
+  // Auto-Streaming Ember Shards into Grand Forge (Dead Cells Collector feel!)
+  GameEngine.prototype._updateShardStreams = function (dt) {
+    var p = this.player;
+    var forge = null;
+    for (var i = 0; i < this.interactables.length; i++) {
+      if (this.interactables[i].kind === 'grand_forge') {
+        forge = this.interactables[i];
+        if (forge.pulseTimer > 0) forge.pulseTimer = Math.max(0, forge.pulseTimer - dt);
+        break;
+      }
+    }
+
+    // Stream carried shards automatically when standing within 135px of Grand Forge in Passage/Hub!
+    if (forge && p && p.emberShards > 0 && (this.mode === 'transition' || this.mode === 'hub')) {
+      var px = p.x + p.w * 0.5;
+      var py = p.y + p.h * 0.4;
+      if (distSq(px, py, forge.x, forge.y - 24) <= 135 * 135) {
+        this._shardStreamTick -= dt;
+        if (this._shardStreamTick <= 0) {
+          this._shardStreamTick = 0.045;
+          var batch = p.emberShards > 40 ? 2 : 1;
+          p.emberShards = Math.max(0, p.emberShards - batch);
+          this._shardStreamCount++;
+          this.shardStreams.push({
+            x: px,
+            y: py,
+            sx: px,
+            sy: py,
+            tx: forge.x,
+            ty: forge.y - 36,
+            t: 0,
+            dur: 0.36,
+            arcY: -45 - Math.random() * 35,
+            value: batch
+          });
+          forge.sublabel = 'Shards: ' + p.emberShards;
+        }
+      }
+    }
+
+    // Advance Bezier shard stream orbs
+    var completedAny = false;
+    for (var j = this.shardStreams.length - 1; j >= 0; j--) {
+      var orb = this.shardStreams[j];
+      orb.t += dt / Math.max(0.05, orb.dur || 0.36);
+      var u = clamp(orb.t, 0, 1);
+      var midX = (orb.sx + orb.tx) * 0.5;
+      var midY = Math.min(orb.sy, orb.ty) + (orb.arcY || -50);
+      var inv = 1 - u;
+      orb.x = inv * inv * orb.sx + 2 * inv * u * midX + u * u * orb.tx;
+      orb.y = inv * inv * orb.sy + 2 * inv * u * midY + u * u * orb.ty;
+
+      if (orb.t >= 1) {
+        this.metaSave.emberShards = (this.metaSave.emberShards || 0) + (orb.value || 1);
+        if (forge) forge.pulseTimer = 0.25;
+        this._spawnSparks(orb.tx, orb.ty, 4, '#ffae52', 0, -50);
+        this._sfx('shard_stream', { pitch: 0.95 + Math.min(0.85, this._shardStreamCount * 0.03) });
+        this.shardStreams.splice(j, 1);
+        completedAny = true;
+      }
+    }
+    if (completedAny && this.shardStreams.length === 0) {
+      this._shardStreamCount = 0;
+      this._emit('save_request', { reason: 'shard_stream_bank' });
     }
   };
 
@@ -3805,7 +5928,7 @@
   };
 
   // --------------------------------------------------------------------------
-  // Interactables & Modal Dispatch
+  // Interactables, Non-Blocking Floor Pickups, Lore Whispers & Passage Stations
   // --------------------------------------------------------------------------
   GameEngine.prototype._updateInteractPrompt = function () {
     var p = this.player;
@@ -3828,41 +5951,153 @@
     var nextId = nearest ? nearest.id : null;
     this.activePrompt = nearest;
     if (prevId !== nextId) {
-      this._emit('interact_prompt', nearest ? {
-        id: nearest.id,
-        kind: nearest.kind,
-        label: nearest.label,
-        sublabel: nearest.sublabel || ''
-      } : null);
+      if (!nearest) {
+        this._emit('interact_prompt', null);
+      } else if (nearest.kind === 'relic_pickup' && nearest.offer) {
+        // Non-blocking floating floor compare payload for Dead Cells Mobile UX!
+        this._emit('interact_prompt', {
+          id: nearest.id,
+          kind: nearest.kind,
+          label: nearest.label,
+          sublabel: nearest.sublabel || '',
+          offer: nearest.offer,
+          cost: nearest.cost || 0,
+          current: this._getCurrentSlotGear(nearest.offer.slot),
+          skills: [p.skills[0], p.skills[1]],
+          gold: p.gold,
+          virtues: Object.assign({}, p.virtues)
+        });
+      } else {
+        this._emit('interact_prompt', {
+          id: nearest.id,
+          kind: nearest.kind,
+          label: nearest.label,
+          sublabel: nearest.sublabel || '',
+          cost: nearest.cost || 0,
+          locked: !!nearest.locked
+        });
+      }
     }
   };
 
+  GameEngine.prototype._tryQuietOpenNearbyDoor = function () {
+    if (!this.doors || !this.doors.length || !this.player) return false;
+    var p = this.player;
+    var px = p.x + p.w * 0.5;
+    var py = p.y + p.h * 0.5;
+    for (var i = 0; i < this.doors.length; i++) {
+      var d = this.doors[i];
+      if (d.state !== 'closed') continue;
+      if (distSq(px, py, d.x + d.w * 0.5, d.y + d.h * 0.5) <= 64 * 64) {
+        d.state = 'open';
+        d.open = true;
+        d.openDir = p.facing;
+        this._sfx('ui_tap', { pitch: 0.75 });
+        return true;
+      }
+    }
+    return false;
+  };
+
   GameEngine.prototype._tryInteract = function () {
-    if (!this.activePrompt || this.activePrompt.used) return;
+    if (!this.activePrompt || this.activePrompt.used) {
+      this._tryQuietOpenNearbyDoor();
+      return;
+    }
     var it = this.activePrompt;
+    var self = this;
     this._sfx('ui_tap');
 
+    // Physical Passage Reward Door (Timed / Kill-Streak Vault)
+    if (it.kind === 'reward_door') {
+      if (it.unlocked) {
+        it.opened = true;
+        it.used = true;
+        this._sfx('reward_door_open');
+        this._spawnSparks(it.x, it.y - 48, 18, '#ffd86b', 0, -70);
+        this._addFloatingText(it.x, it.y - 60, 'UNLOCKED!', '#ffd86b', true);
+      } else {
+        this._sfx('door_locked');
+        this._addFloatingText(it.x, it.y - 54, 'LOCKED', '#ff5c5c', false);
+      }
+      return;
+    }
+
+    // Physical Passage Healing Fountain (ZERO modal!)
+    if (it.kind === 'healing_fountain') {
+      var p = this.player;
+      if (it.dry || (!it.fullRefill && (it.charges || 0) <= 0)) {
+        this._sfx('door_locked');
+        this._addFloatingText(it.x, it.y - 48, 'DRY BASIN', '#9aa4b8', false);
+        return;
+      }
+      it.used = true;
+      if (it.fullRefill) {
+        p.hp = p.maxHp;
+        p.flasks = p.maxFlasks;
+      } else {
+        p.flasks = Math.min(p.maxFlasks, p.flasks + (it.charges || 1));
+        p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.35));
+      }
+      p.healFlash = 0.65;
+      this._sfx('fountain_heal');
+      this._spawnSparks(it.x, it.y - 24, 24, '#5cecff', 0, -140);
+      this._addFloatingText(p.x + p.w * 0.5, p.y - 20, 'RESTORED', '#6bffa8', true);
+      this._emit('toast', { text: 'RESTORED', kind: 'info' });
+      this._emit('save_request', { reason: 'fountain_heal' });
+      return;
+    }
+
+    // Physical Passage Biome Exit Door (direct smooth fade transition — ZERO route modal!)
+    if (it.kind === 'biome_door') {
+      if (it.locked) {
+        this._sfx('door_locked');
+        this._addFloatingText(it.x, it.y - 54, (it.sealRequired || 5) + 'S SEAL', '#ff5c5c', false);
+        return;
+      }
+      var targetId = it.targetBiome;
+      this._beginTransition(function () {
+        self.biomeSeed = (self.biomeSeed * 1664525 + 1013904223) >>> 0;
+        self.runStats.visitedBiomes.push(targetId);
+        self.generateBiome(targetId, self.biomeSeed, self.sealTier);
+        self._emit('save_request', { reason: 'biome_enter' });
+      });
+      return;
+    }
+
+    // Biome Exit / Hub Citadel Gate / Boss Gate (all routed through smooth fade transition!)
     if (it.kind === 'biome_exit') {
       if (it.targetType === 'start_run') {
-        this.startRun(this.metaSave, this.sealTier);
+        this._beginTransition(function () {
+          self.startRun(self.metaSave, self.sealTier, { keepHubLoadout: true });
+        });
         return;
       }
       if (it.targetType === 'boss' && it.bossId) {
+        var bId = it.bossId;
+        var fromId = this.biome.id;
         this.runStats.biomesCleared++;
-        this._generateBossArena(it.bossId, this.biome.id);
+        this._beginTransition(function () {
+          self._generateBossArena(bId, fromId);
+        });
         return;
       }
       if (it.targetType === 'transition') {
+        var prevId = this.biome.id.indexOf('boss_') === 0 ? this.prevBiomeId : this.biome.id;
         this.runStats.biomesCleared++;
-        this._generateTransitionRoom(this.biome.id.indexOf('boss_') === 0 ? this.prevBiomeId : this.biome.id);
+        this._beginTransition(function () {
+          self._generateTransitionRoom(prevId);
+        });
         return;
       }
       if (it.targetType === 'direct_biome' && it.targetBiome) {
-        this.biomeSeed = (this.biomeSeed * 1664525 + 1013904223) >>> 0;
-        this.generateBiome(it.targetBiome, this.biomeSeed, this.sealTier);
+        var dirTarget = it.targetBiome;
+        this._beginTransition(function () {
+          self.biomeSeed = (self.biomeSeed * 1664525 + 1013904223) >>> 0;
+          self.generateBiome(dirTarget, self.biomeSeed, self.sealTier);
+        });
         return;
       }
-      // Choose next branching biome
       var options = (it.nextBiomes || ['great_armory']).map(function (bid) {
         var b = this._getBiomeDef(bid);
         return {
@@ -3880,11 +6115,10 @@
     }
 
     if (it.kind === 'cursed_vault') {
-      // Immediately impose 5-kill curse + open relic comparison + queue virtue
       it.used = true;
       this.player.curseKills += 5;
       this._sfx('boss_bell', { pitch: 0.72 });
-      this._emit('toast', { text: 'CURSED! Defeat 5 constructs without taking a hit!', kind: 'danger' });
+      this._emit('toast', { text: 'CURSE: ' + this.player.curseKills, kind: 'danger' });
       this.modalOpen = true;
       this.activeModal = { type: 'relic_pickup', interactable: it, grantVirtueAfter: true };
       this._emit('open_modal', {
@@ -3898,16 +6132,9 @@
       return;
     }
 
+    // Floor Relic Pickup: quick-equip on Interact (floating compare card handles swap/salvage without modal!)
     if (it.kind === 'relic_pickup') {
-      this.modalOpen = true;
-      this.activeModal = { type: 'relic_pickup', interactable: it };
-      this._emit('open_modal', {
-        type: 'relic_pickup',
-        offer: it.offer,
-        cost: it.cost || 0,
-        current: this._getCurrentSlotGear(it.offer.slot),
-        gold: this.player.gold
-      });
+      this.resolveFloorPickup(it.id, { action: 'equip', skillSlot: 0 });
       return;
     }
 
@@ -3923,15 +6150,16 @@
       return;
     }
 
-    if (it.kind === 'lore_tablet') {
+    // Non-blocking Lore Whisper on Lore Tablets & Monument (ZERO game pause!)
+    if (it.kind === 'lore_tablet' || it.kind === 'monument') {
       if (it.tablet && it.tablet.id && this.metaSave.discoveredLore.indexOf(it.tablet.id) === -1) {
         this.metaSave.discoveredLore.push(it.tablet.id);
       }
-      this.modalOpen = true;
-      this.activeModal = { type: 'lore_tablet', interactable: it };
-      this._emit('open_modal', {
-        type: 'lore_tablet',
-        tablet: it.tablet,
+      this._spawnSparks(it.x, it.y - 28, 10, '#88e0ff', 0, -60);
+      this._emit('lore_whisper', {
+        id: it.tablet ? it.tablet.id : it.id,
+        title: it.tablet ? it.tablet.title : it.label,
+        lines: it.tablet ? (it.tablet.lines || (it.tablet.text ? [it.tablet.text] : [])) : [],
         discoveredCount: this.metaSave.discoveredLore.length
       });
       this._emit('save_request', { reason: 'lore_discovered' });
@@ -3947,6 +6175,59 @@
       player: this.player,
       sealTier: this.sealTier
     });
+  };
+
+  // Non-Blocking Floor Pickup Resolution (called directly by floating compare tray!)
+  GameEngine.prototype.resolveFloorPickup = function (interactableId, choice) {
+    var it = null;
+    for (var i = 0; i < this.interactables.length; i++) {
+      if (this.interactables[i].id === interactableId) {
+        it = this.interactables[i];
+        break;
+      }
+    }
+    if (!it || it.used || !it.offer || !choice) return false;
+    var p = this.player;
+    var offer = it.offer;
+    var cost = it.cost || 0;
+
+    if (choice.action === 'salvage') {
+      var gain = 25 + ((offer.item && offer.item.level) || 1) * 15;
+      p.gold += gain;
+      it.used = true;
+      this._sfx('gold_collect');
+      this._emit('toast', { text: '+' + gain + 'G', kind: 'gold' });
+      this._emit('interact_prompt', null);
+      this.activePrompt = null;
+      this._emit('save_request', { reason: 'relic_salvage' });
+      return true;
+    }
+
+    if (choice.action === 'equip' && offer.item) {
+      if (cost > 0 && p.gold < cost) {
+        this._sfx('door_locked');
+        this._emit('toast', { text: 'NEED ' + cost + 'G', kind: 'danger' });
+        return false;
+      }
+      if (cost > 0) p.gold -= cost;
+      if (offer.slot === 'primary') {
+        p.primary = offer.item;
+      } else if (offer.slot === 'secondary') {
+        p.secondary = offer.item;
+      } else {
+        var skIdx = choice.skillSlot === 1 ? 1 : 0;
+        p.skills[skIdx] = offer.item;
+      }
+      it.used = true;
+      this._sfx('recruit');
+      this._spawnSparks(p.x + p.w * 0.5, p.y + p.h * 0.4, 14, '#ffd86b', 0, -70);
+      this._emit('toast', { text: offer.item.name.toUpperCase(), kind: 'virtue' });
+      this._emit('interact_prompt', null);
+      this.activePrompt = null;
+      this._emit('save_request', { reason: 'relic_pickup' });
+      return true;
+    }
+    return false;
   };
 
   GameEngine.prototype._getCurrentSlotGear = function (slot) {
@@ -3971,6 +6252,7 @@
     }
 
     var p = this.player;
+    var self = this;
 
     if (type === 'virtue_pick' && choice.virtue) {
       var v = choice.virtue;
@@ -3978,16 +6260,20 @@
         p.virtues[v]++;
         var oldMax = p.maxHp;
         p.maxHp = this._calcMaxHp(p);
-        p.hp = Math.min(p.maxHp, p.hp + Math.max(12, p.maxHp - oldMax));
+        p.hp = Math.min(p.maxHp, p.hp + Math.max(14, p.maxHp - oldMax));
         if (modal && modal.interactable) modal.interactable.used = true;
         this._sfx('virtue');
-        this._emit('toast', { text: v.toUpperCase() + ' +1 (Level ' + p.virtues[v] + ')', kind: 'virtue' });
+        this._emit('toast', { text: v.toUpperCase() + ' ' + p.virtues[v], kind: 'virtue' });
         this._emit('save_request', { reason: 'virtue_pick' });
       }
       return;
     }
 
     if (type === 'relic_pickup') {
+      if (choice.interactableId && !modal) {
+        this.resolveFloorPickup(choice.interactableId, choice);
+        return;
+      }
       var it = modal && modal.interactable;
       var offer = it ? it.offer : choice.offer;
       var cost = (it && it.cost) || 0;
@@ -3995,11 +6281,11 @@
         var gain = 25 + ((offer && offer.item && offer.item.level) || 1) * 15;
         p.gold += gain;
         if (it) it.used = true;
-        this._sfx('ui_tap');
-        this._emit('toast', { text: 'Salvaged Relic for +' + gain + ' Gilded Marks', kind: 'info' });
+        this._sfx('gold_collect');
+        this._emit('toast', { text: '+' + gain + 'G', kind: 'gold' });
       } else if (choice.action === 'equip' && offer && offer.item) {
         if (cost > 0 && p.gold < cost) {
-          this._emit('toast', { text: 'Not enough Gilded Marks!', kind: 'danger' });
+          this._emit('toast', { text: 'NEED ' + cost + 'G', kind: 'danger' });
           return;
         }
         if (cost > 0) p.gold -= cost;
@@ -4013,7 +6299,7 @@
         }
         if (it) it.used = true;
         this._sfx('recruit');
-        this._emit('toast', { text: 'Recruited: ' + offer.item.name, kind: 'virtue' });
+        this._emit('toast', { text: offer.item.name.toUpperCase(), kind: 'virtue' });
       }
       if (modal && modal.grantVirtueAfter) {
         this.modalOpen = true;
@@ -4025,38 +6311,62 @@
     }
 
     if (type === 'biome_exit' && choice.biomeId) {
-      this.biomeSeed = (this.biomeSeed * 1664525 + 1013904223) >>> 0;
-      this.runStats.visitedBiomes.push(choice.biomeId);
-      this.generateBiome(choice.biomeId, this.biomeSeed, this.sealTier);
-      this._emit('toast', { text: this.biome.name, kind: 'biome' });
-      this._emit('save_request', { reason: 'biome_enter' });
+      var nextBid = choice.biomeId;
+      this._beginTransition(function () {
+        self.biomeSeed = (self.biomeSeed * 1664525 + 1013904223) >>> 0;
+        self.runStats.visitedBiomes.push(nextBid);
+        self.generateBiome(nextBid, self.biomeSeed, self.sealTier);
+        self._emit('save_request', { reason: 'biome_enter' });
+      });
       return;
     }
 
     if (type === 'oath_stone' && Array.isArray(choice.perks)) {
       p.oathPerks = choice.perks.slice(0, 3);
+      var prevMax = p.maxHp;
+      p.maxHp = this._calcMaxHp(p);
+      if (p.maxHp > prevMax) p.hp += (p.maxHp - prevMax);
+      else p.hp = Math.min(p.hp, p.maxHp);
       this._sfx('virtue');
       this._emit('save_request', { reason: 'oath_stone' });
       return;
     }
 
-    if (type === 'reforge_anvil' && choice.slot) {
-      var rerollCost = choice.cost || 45;
-      if (p.gold < rerollCost) {
-        this._emit('toast', { text: 'Not enough Gilded Marks to Reforge', kind: 'danger' });
+    if (type === 'reforge_anvil') {
+      // 4S/5S Emergency Flask Charge purchase
+      if (choice.buyFlask) {
+        var fCost = choice.cost || 150;
+        if (p.gold < fCost) {
+          this._emit('toast', { text: 'NEED ' + fCost + 'G', kind: 'danger' });
+          return;
+        }
+        if (p.flasks < p.maxFlasks) {
+          p.gold -= fCost;
+          p.flasks++;
+          this._sfx('fountain_heal');
+          this._emit('toast', { text: '+1 FLASK', kind: 'info' });
+          this._emit('save_request', { reason: 'anvil_flask' });
+        }
         return;
       }
-      p.gold -= rerollCost;
-      var rng = createRng((Date.now() & 0x7fffffff) ^ this.biomeSeed);
-      var gear = choice.slot === 'primary' ? p.primary
-        : choice.slot === 'secondary' ? p.secondary
-        : choice.slot === 'skill1' ? p.skills[1] : p.skills[0];
-      if (gear) {
-        gear.affixes = this._rollAffixes(rng, gear.level || 2);
-        this._sfx('hit_metal', { pitch: 1.15 });
-        this._emit('toast', { text: 'Reforged ' + gear.name + ' Affixes!', kind: 'virtue' });
+      if (choice.slot) {
+        var rerollCost = choice.cost || 45;
+        if (p.gold < rerollCost) {
+          this._emit('toast', { text: 'NEED ' + rerollCost + 'G', kind: 'danger' });
+          return;
+        }
+        p.gold -= rerollCost;
+        var rng = createRng((Date.now() & 0x7fffffff) ^ this.biomeSeed);
+        var gear = choice.slot === 'primary' ? p.primary
+          : choice.slot === 'secondary' ? p.secondary
+          : choice.slot === 'skill1' ? p.skills[1] : p.skills[0];
+        if (gear) {
+          gear.affixes = this._rollAffixes(rng, gear.level || 2);
+          this._sfx('hit_metal', { pitch: 1.15 });
+          this._emit('toast', { text: 'REFORGED', kind: 'virtue' });
+        }
+        this._emit('save_request', { reason: 'reforge_anvil' });
       }
-      this._emit('save_request', { reason: 'reforge_anvil' });
       return;
     }
 
@@ -4085,7 +6395,7 @@
       this.sealTier = clamp(choice.sealTier, 0, this.metaSave.maxSealUnlocked || 0);
       this.metaSave.selectedSeal = this.sealTier;
       this._sfx('boss_bell', { pitch: 1.0 + this.sealTier * 0.08 });
-      this._emit('toast', { text: 'Active Sovereign Seal: ' + this.sealTier + 'S', kind: 'info' });
+      this._emit('toast', { text: 'SEAL ' + this.sealTier + 'S', kind: 'info' });
       this._emit('save_request', { reason: 'seal_select' });
     }
   };
@@ -4100,7 +6410,7 @@
 
   GameEngine.prototype._isSolidAt = function (x, y) {
     var t = this._tileAt(Math.floor(x / TILE), Math.floor(y / TILE));
-    return t === T_SOLID || t === T_BREAKABLE;
+    return t === T_SOLID || t === T_BREAKABLE || t === T_BREAKABLE_WALL;
   };
 
   GameEngine.prototype._isTileTypeAt = function (x, y, type) {
@@ -4148,6 +6458,11 @@
       player: this.player,
       enemies: this.enemies,
       boss: this.boss,
+      doors: this.doors,
+      debris: this.debris,
+      shardStreams: this.shardStreams,
+      transition: this.transition,
+      transitionAlpha: this.transition ? this.transition.alpha : 0,
       projectiles: this.projectiles,
       deployables: this.deployables,
       pickups: this.pickups,

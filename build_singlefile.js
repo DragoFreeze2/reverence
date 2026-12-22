@@ -26,6 +26,7 @@ function build() {
 
   const scripts = [
     'js/data.js',
+    'js/icons.js',
     'js/pixel_sprites.js',
     'js/audio_render.js',
     'js/world_combat.js',
@@ -84,11 +85,18 @@ function build() {
     'assets/sprites/crucible_maw.png',
     'assets/sprites/astrolabe_sovereign.png',
     'assets/sprites/edict_champion.png',
+    'assets/sprites/astral_bell_heart.png',
     'assets/sprites/monument.png',
     'assets/sprites/oath_shrine.png',
     'assets/sprites/reforge_anvil.png',
     'assets/sprites/grand_forge.png',
-    'assets/sprites/biome_exit.png'
+    'assets/sprites/biome_exit.png',
+    'assets/sprites/smash_door.png',
+    'assets/sprites/healing_fountain.png',
+    'assets/sprites/reward_door.png',
+    'assets/sprites/virtue_pedestal.png',
+    'assets/sprites/cursed_chest.png',
+    'assets/sprites/lore_tablet.png'
   ];
   const inlineAssets = {};
   for (const rel of nanoFiles) {

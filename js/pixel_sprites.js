@@ -425,7 +425,7 @@
       bakeBrickVariant(3, stoneDark, stoneMid, stoneHi, stoneTop, mortar, detail)
     ];
 
-    // 1-way iron-bracketed platform tile (16x16)
+    // 1-way iron-bracketed platform tile (16x16) with underside shadow
     var platform = makeSprite(16, 16, function (ctx, w, h, p) {
       var woodDark = '#2b201b';
       var woodMid = '#523c31';
@@ -433,6 +433,7 @@
       var ironDark = '#2a303d';
       var ironMid = '#566275';
       var ironHi = '#98a7bd';
+      var underShadow = 'rgba(5,7,14,0.52)';
 
       // Top outline & deck
       p.hline(0, 0, 16, OUTLINE);
@@ -440,6 +441,10 @@
       p.hline(0, 2, 16, woodMid);
       p.hline(0, 3, 16, woodDark);
       p.hline(0, 4, 16, OUTLINE);
+
+      // Subtle 2px underside contact shadow strip beneath deck
+      ctx.fillStyle = underShadow;
+      ctx.fillRect(0, 5, 16, 2);
 
       // Iron end-caps & rivets
       p.rect(0, 1, 3, 3, ironMid);
@@ -492,12 +497,48 @@
       p.px(9, 6, glowHi); p.px(5, 10, glowHi);
     });
 
-    // 3-frame animated water surface tile (16x16)
+    // Breakable secret wall tile (16x16 cracked masonry with subtle gold fracture veins for T_BREAKABLE_WALL = 6)
+    var breakableWall = makeSprite(16, 16, function (ctx, w, h, p) {
+      var goldVein = '#d9a441';
+      var goldSpec = '#fff0a6';
+      p.ditherRect(0, 0, 16, 16, stoneMid, stoneDark, 4);
+      // Matching brick mortar courses so it blends subtly into stone walls
+      p.hline(0, 0, 16, mortar);
+      p.hline(0, 8, 16, mortar);
+      p.vline(7, 1, 7, mortar);
+      p.vline(15, 1, 7, mortar);
+      p.vline(3, 9, 7, mortar);
+      p.vline(11, 9, 7, mortar);
+      p.hline(1, 1, 6, stoneHi); p.hline(8, 1, 7, stoneHi);
+      p.hline(4, 9, 7, stoneHi); p.hline(12, 9, 4, stoneHi);
+      p.hline(0, 7, 16, stoneDark);
+      p.hline(0, 15, 16, stoneDark);
+
+      // Jagged vertical-diagonal masonry fissures with subtle gold fracture veins
+      var veinPts = [
+        [5, 2], [6, 3], [6, 4], [7, 5], [8, 6], [9, 7],
+        [9, 8], [8, 9], [8, 10], [7, 11], [6, 12], [6, 13],
+        [10, 4], [11, 5], [10, 11], [11, 12]
+      ];
+      for (var vi = 0; vi < veinPts.length; vi++) {
+        var vx = veinPts[vi][0], vy = veinPts[vi][1];
+        p.px(vx - 1, vy, OUTLINE);
+        p.px(vx, vy, (vi % 3 === 0) ? goldVein : mortar);
+      }
+      // Subtle glittering gold micro-vein nodes
+      p.px(6, 3, goldSpec);
+      p.px(8, 6, goldVein);
+      p.px(8, 10, goldSpec);
+      p.px(6, 12, goldVein);
+      p.px(11, 5, goldVein);
+    });
+
+    // 3-frame animated water surface tile (16x16) with rich specular shimmer
     var waterBase = pal.water || '#244d5c';
     var waterDeep = shadeColor(waterBase, 0.55);
     var waterMid = shadeColor(waterBase, 1.15);
     var waterFoam = mixColor(waterBase, '#d8f4ff', 0.72);
-    var waterSpec = '#eefaff';
+    var waterSpec = '#ffffff';
     var water = [];
     for (var wf = 0; wf < 3; wf++) {
       (function (frameIdx) {
@@ -517,11 +558,15 @@
             p.px(x, wy + 1, waterMid);
             if (phase === 1 || phase === 9) {
               p.px(x, wy, waterSpec);
+            } else if (phase === 2 || phase === 10) {
+              p.px(x, wy, '#e8fbff');
             }
           }
-          // Drifting underwater shimmer pixels
-          p.hline((2 + shift) % 13, 7, 3, waterFoam);
-          p.hline((9 + shift) % 13, 11, 2, waterMid);
+          // Drifting underwater specular caustic pixels
+          p.hline((2 + shift) % 13, 6, 3, waterFoam);
+          p.px((3 + shift) % 14, 6, waterSpec);
+          p.hline((9 + shift) % 13, 10, 2, waterFoam);
+          p.hline((5 + shift * 2) % 13, 13, 3, waterMid);
         }));
       })(wf);
     }
@@ -665,6 +710,7 @@
       bricks: bricks,
       platform: platform,
       breakable: breakable,
+      breakableWall: breakableWall,
       water: water,
       spikes: spikes,
       chain: chain,
@@ -1211,6 +1257,57 @@
         p.px(cx - 4, 10 - f, fM);
         p.px(cx + 4, 11 - (1 - f), fO);
         p.px(cx, 10 - f, fC);
+
+        p.outline(OUTLINE);
+      });
+    } else if (id === 'sparring_pillar') {
+      // sparring_pillar (28x44 dark-forged iron & weathered oak sparring post — 100% inanimate)
+      spr = makeSprite(28, 44, function (ctx, w, h, p) {
+        var iD = '#212733', iM = '#3a4354', iH = '#58657d', iSpec = '#8a99b5';
+        var wD = '#36261c', wM = '#5a4232', wH = '#7c5d48';
+        var sway = f === 1 ? 1 : 0;
+
+        // Heavy weathered oak + bolted iron base plinth (y 36..42)
+        p.rect(5, 39, 18, 3, wD);
+        p.hline(6, 38, 16, wM);
+        p.hline(7, 37, 14, wH);
+        p.rect(8, 35, 12, 3, iD);
+        p.hline(9, 35, 10, iM);
+        p.px(10, 36, iSpec); p.px(17, 36, iSpec);
+
+        // Forged iron central post shaft (y 6..35)
+        p.rect(12, 7, 4, 29, iM);
+        p.vline(12, 7, 29, iH);
+        p.vline(15, 7, 29, iD);
+        // Iron finial cap (y 3..7)
+        p.rect(11, 5, 6, 3, iM);
+        p.hline(12, 4, 4, iH);
+        p.px(13, 3, iSpec); p.px(14, 3, iSpec);
+
+        // Upper & lower horizontal swinging iron striker plates with steel rivets
+        var pxOff = sway;
+        // Upper cross-bar & iron striker plate (y 12..19)
+        p.rect(3 + pxOff, 13, 22, 6, iM);
+        p.hline(3 + pxOff, 13, 22, iH);
+        p.hline(3 + pxOff, 18, 22, iD);
+        p.vline(3 + pxOff, 13, 6, iH);
+        p.vline(24 + pxOff, 13, 6, iD);
+        // Steel rivets on upper plate
+        p.px(5 + pxOff, 15, iSpec); p.px(22 + pxOff, 15, iSpec);
+        p.px(13 + pxOff, 15, iSpec); p.px(14 + pxOff, 15, iSpec);
+        // Center bolted collar
+        p.rect(11, 12, 6, 8, iD);
+        p.rect(12, 13, 4, 6, iM);
+        p.vline(12, 13, 6, iH);
+
+        // Lower timber-backed iron guard bar (y 24..28)
+        p.rect(6 - pxOff, 24, 16, 4, wM);
+        p.hline(6 - pxOff, 24, 16, wH);
+        p.hline(6 - pxOff, 27, 16, wD);
+        p.rect(6 - pxOff, 24, 3, 4, iM);
+        p.rect(19 - pxOff, 24, 3, 4, iM);
+        p.px(7 - pxOff, 25, iSpec);
+        p.px(20 - pxOff, 25, iSpec);
 
         p.outline(OUTLINE);
       });
@@ -1961,6 +2058,8 @@
     _bossCache = {};
     _propCache = {};
     _tintedHeroCache = {};
+    _nanoTintedCache = {};
+    _silhouetteCache = {};
   }
 
   // --------------------------------------------------------------------------
@@ -1968,7 +2067,13 @@
   // --------------------------------------------------------------------------
   var _nanoSprites = {};
   var _nanoLoaded = {};
+  var _nanoClean = {};
+  var _nanoWhite = {};
+  var _nanoTelegraph = {};
+  var _nanoTintedCache = {};
   var _tintedHeroCache = {};
+  var _silhouetteCache = {};
+
   var NANO_MANIFEST = {
     hero_sword: 'assets/sprites/hero_sword.png',
     errant_halberd: 'assets/sprites/errant_halberd.png',
@@ -1983,13 +2088,144 @@
     crucible_maw: 'assets/sprites/crucible_maw.png',
     astrolabe_sovereign: 'assets/sprites/astrolabe_sovereign.png',
     edict_champion: 'assets/sprites/edict_champion.png',
+    astral_bell_heart: 'assets/sprites/astral_bell_heart.png',
     monument: 'assets/sprites/monument.png',
     oath_shrine: 'assets/sprites/oath_shrine.png',
     reforge_anvil: 'assets/sprites/reforge_anvil.png',
     grand_forge: 'assets/sprites/grand_forge.png',
     biome_exit: 'assets/sprites/biome_exit.png',
+    smash_door: 'assets/sprites/smash_door.png',
+    healing_fountain: 'assets/sprites/healing_fountain.png',
+    reward_door: 'assets/sprites/reward_door.png',
+    virtue_pedestal: 'assets/sprites/virtue_pedestal.png',
+    cursed_chest: 'assets/sprites/cursed_chest.png',
+    lore_tablet: 'assets/sprites/lore_tablet.png',
     dungeon_bg: 'assets/dungeon_bg.jpg'
   };
+
+  function makeSolidSilhouette(src, color) {
+    if (!src || typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    var w = src.naturalWidth || src.width || 0;
+    var h = src.naturalHeight || src.height || 0;
+    if (w <= 0 || h <= 0) return null;
+    var c = document.createElement('canvas');
+    if (!c) return null;
+    c.width = w;
+    c.height = h;
+    var cx = c.getContext && c.getContext('2d');
+    if (!cx) return null;
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(src, 0, 0, w, h);
+    cx.globalCompositeOperation = 'source-in';
+    cx.fillStyle = color;
+    cx.fillRect(0, 0, w, h);
+    cx.globalCompositeOperation = 'source-over';
+    return c;
+  }
+
+  function bakeNanoSpritePack(key, img) {
+    if (!key || !img || key === 'dungeon_bg') return null;
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return img;
+    var w = img.naturalWidth || img.width || 0;
+    var h = img.naturalHeight || img.height || 0;
+    if (w <= 0 || h <= 0) return img;
+
+    var clean = document.createElement('canvas');
+    if (!clean) return img;
+    clean.width = w;
+    clean.height = h;
+    var cx = clean.getContext && clean.getContext('2d');
+    if (!cx) return img;
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(img, 0, 0, w, h);
+
+    // Runtime green chroma-key de-fringe + crisp #090b12 outline remap
+    if (typeof cx.getImageData === 'function' && typeof cx.putImageData === 'function') {
+      try {
+        var imgData = cx.getImageData(0, 0, w, h);
+        var d = imgData && imgData.data;
+        if (d && d.length === w * h * 4) {
+          var isOpaque = new Uint8Array(w * h);
+          for (var i = 0; i < w * h; i++) {
+            isOpaque[i] = d[i * 4 + 3] > 16 ? 1 : 0;
+          }
+          var isEdge1 = new Uint8Array(w * h);
+          for (var y = 0; y < h; y++) {
+            var row = y * w;
+            for (var x = 0; x < w; x++) {
+              var idx = row + x;
+              if (!isOpaque[idx]) continue;
+              if (
+                x === 0 || y === 0 || x === w - 1 || y === h - 1 ||
+                !isOpaque[idx - 1] || !isOpaque[idx + 1] ||
+                !isOpaque[idx - w] || !isOpaque[idx + w]
+              ) {
+                isEdge1[idx] = 1;
+              }
+            }
+          }
+          for (var py = 0; py < h; py++) {
+            var prow = py * w;
+            for (var px = 0; px < w; px++) {
+              var pidx = prow + px;
+              if (!isOpaque[pidx]) continue;
+              var nearEdge = isEdge1[pidx] ||
+                (px > 0 && isEdge1[pidx - 1]) || (px + 1 < w && isEdge1[pidx + 1]) ||
+                (py > 0 && isEdge1[pidx - w]) || (py + 1 < h && isEdge1[pidx + w]);
+              if (!nearEdge) continue;
+
+              var off = pidx * 4;
+              var r = d[off], g = d[off + 1], b = d[off + 2];
+              if (g > r + 8 && g > b + 8) {
+                if (isEdge1[pidx]) {
+                  // Count non-green opaque 4-neighbors to drop isolated green specks
+                  var solidNbrs = 0;
+                  var nbrs = [
+                    px > 0 ? pidx - 1 : -1,
+                    px + 1 < w ? pidx + 1 : -1,
+                    py > 0 ? pidx - w : -1,
+                    py + 1 < h ? pidx + w : -1
+                  ];
+                  for (var ni = 0; ni < 4; ni++) {
+                    var nIdx = nbrs[ni];
+                    if (nIdx >= 0 && isOpaque[nIdx]) {
+                      var no = nIdx * 4;
+                      if (!(d[no + 1] > d[no] + 12 && d[no + 1] > d[no + 2] + 12)) {
+                        solidNbrs++;
+                      }
+                    }
+                  }
+                  var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                  if (solidNbrs <= 1 && g > r + 24 && g > b + 24) {
+                    d[off + 3] = 0;
+                  } else if (lum < 115) {
+                    // Remap dark green fringe to crisp #090b12 outline
+                    d[off] = 9;
+                    d[off + 1] = 11;
+                    d[off + 2] = 18;
+                    d[off + 3] = 255;
+                  } else {
+                    d[off + 1] = Math.min(g, Math.max(r, b) + 4);
+                  }
+                } else {
+                  // 2px outer border subtle green spill clamp
+                  d[off + 1] = Math.min(g, Math.max(r, b) + 4);
+                }
+              }
+            }
+          }
+          cx.putImageData(imgData, 0, 0);
+        }
+      } catch (_e) {
+        // Safe fallback on tainted/mock canvases
+      }
+    }
+
+    _nanoClean[key] = clean;
+    _nanoWhite[key] = makeSolidSilhouette(clean, '#ffffff');
+    _nanoTelegraph[key] = makeSolidSilhouette(clean, '#ffe26a');
+    return clean;
+  }
 
   function preloadNanoSprites() {
     if (typeof Image === 'undefined') return;
@@ -2002,6 +2238,9 @@
         var img = new Image();
         img.onload = function () {
           _nanoLoaded[k] = true;
+          if (k !== 'dungeon_bg') {
+            bakeNanoSpritePack(k, img);
+          }
         };
         img.src = inlineMap[rel] || rel;
         _nanoSprites[k] = img;
@@ -2012,9 +2251,87 @@
   function getNanoSprite(key) {
     if (!key) return null;
     if (!_nanoSprites[key] && NANO_MANIFEST[key]) preloadNanoSprites();
+    if (_nanoClean[key]) return _nanoClean[key];
     var img = _nanoSprites[key];
-    if (img && _nanoLoaded[key] && img.naturalWidth > 0) return img;
+    if (img && _nanoLoaded[key] && (img.naturalWidth > 0 || img.width > 0)) {
+      if (key !== 'dungeon_bg' && !_nanoClean[key]) {
+        var baked = bakeNanoSpritePack(key, img);
+        if (baked) return baked;
+      }
+      return img;
+    }
     return null;
+  }
+
+  function getNanoWhite(key) {
+    if (!key) return null;
+    if (_nanoWhite[key]) return _nanoWhite[key];
+    var base = getNanoSprite(key);
+    if (!base) return null;
+    if (!_nanoWhite[key]) {
+      _nanoWhite[key] = makeSolidSilhouette(base, '#ffffff');
+    }
+    return _nanoWhite[key] || null;
+  }
+
+  function getNanoTelegraph(key) {
+    if (!key) return null;
+    if (_nanoTelegraph[key]) return _nanoTelegraph[key];
+    var base = getNanoSprite(key);
+    if (!base) return null;
+    if (!_nanoTelegraph[key]) {
+      _nanoTelegraph[key] = makeSolidSilhouette(base, '#ffe26a');
+    }
+    return _nanoTelegraph[key] || null;
+  }
+
+  function getTintedNanoSprite(key, biomeId, pal) {
+    var base = getNanoSprite(key);
+    if (!base) return null;
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return base;
+    var p = pal || resolveBiomePalette(biomeId);
+    var washCol = (p && (p.skyBot || p.accent)) || '#263048';
+    var rimCol = (p && p.stoneHi) || '#7c8ba8';
+    var cacheKey = key + '|' + (biomeId || 'default') + '|' + washCol + '|' + rimCol;
+    if (_nanoTintedCache[cacheKey]) return _nanoTintedCache[cacheKey];
+
+    var w = base.naturalWidth || base.width || 0;
+    var h = base.naturalHeight || base.height || 0;
+    if (w <= 0 || h <= 0) return base;
+
+    var c = document.createElement('canvas');
+    if (!c) return base;
+    c.width = w;
+    c.height = h;
+    var cx = c.getContext && c.getContext('2d');
+    if (!cx) return base;
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(base, 0, 0, w, h);
+
+    // 11% biome ambient color wash so every Nano sprite sits cohesively in biome lighting
+    cx.globalCompositeOperation = 'source-atop';
+    cx.fillStyle = washCol;
+    cx.globalAlpha = 0.11;
+    cx.fillRect(0, 0, w, h);
+
+    // Subtle 1px top-facing rim highlight strip (upper silhouette catch-light)
+    cx.fillStyle = rimCol;
+    cx.globalAlpha = 0.18;
+    cx.fillRect(0, 0, w, Math.max(2, Math.round(h * 0.14)));
+
+    cx.globalAlpha = 1;
+    cx.globalCompositeOperation = 'source-over';
+    _nanoTintedCache[cacheKey] = c;
+    return c;
+  }
+
+  function getColoredSilhouette(cacheKey, spr, color) {
+    if (!spr || !color) return null;
+    var k = String(cacheKey) + '|' + String(color);
+    if (_silhouetteCache[k]) return _silhouetteCache[k];
+    var sil = makeSolidSilhouette(spr, color);
+    if (sil) _silhouetteCache[k] = sil;
+    return sil;
   }
 
   function getDungeonBg() {
@@ -2029,12 +2346,15 @@
     if (mId === 'steel' || mId === 'forged_steel') return img;
     if (_tintedHeroCache[mId]) return _tintedHeroCache[mId];
     if (typeof document === 'undefined' || !document.createElement) return img;
+    var w = img.naturalWidth || img.width || 0;
+    var h = img.naturalHeight || img.height || 0;
+    if (w <= 0 || h <= 0) return img;
     var c = document.createElement('canvas');
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
+    c.width = w;
+    c.height = h;
     var cx = c.getContext('2d');
     cx.imageSmoothingEnabled = false;
-    cx.drawImage(img, 0, 0);
+    cx.drawImage(img, 0, 0, w, h);
     // Apply subtle metal patina tint onto the blade without muddying dark outlines
     cx.globalCompositeOperation = 'source-atop';
     cx.fillStyle = metal.base || '#c2d0e2';
@@ -2055,6 +2375,7 @@
   var PixelAtlas = {
     OUTLINE: OUTLINE,
     SWORD_PIVOT: { x: SWORD_PIVOT_X, y: SWORD_PIVOT_Y, w: SWORD_W, h: SWORD_H },
+    NANO_MANIFEST: NANO_MANIFEST,
     makeSprite: makeSprite,
     drawMatrix: drawMatrix,
     addOutline: addOutline,
@@ -2065,6 +2386,11 @@
     getBossSprite: getBossSprite,
     getPropSprite: getPropSprite,
     getNanoSprite: getNanoSprite,
+    getNanoWhite: getNanoWhite,
+    getNanoTelegraph: getNanoTelegraph,
+    getTintedNanoSprite: getTintedNanoSprite,
+    getColoredSilhouette: getColoredSilhouette,
+    bakeNanoSpritePack: bakeNanoSpritePack,
     getDungeonBg: getDungeonBg,
     preloadNanoSprites: preloadNanoSprites,
     drawPixelText: drawPixelText,

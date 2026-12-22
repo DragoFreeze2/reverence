@@ -86,7 +86,9 @@
               </svg>
               <span id="hud-streak-count">0</span>
             </span>
-            <span id="hud-speed" class="speed-tag hidden" title="Speed Boost Active (+32% Speed)">SPEED</span>
+            <span id="hud-speed" class="speed-tag hidden" title="Speed Boost Active">
+              <span id="hud-speed-icon" class="hud-inline-icon"></span>
+            </span>
           </div>
         </div>
 
@@ -114,11 +116,11 @@
         <div id="hud-top-right" class="dc-hud-tr">
           <div class="minimap-wrap">
             <canvas id="minimap-canvas" width="128" height="40"></canvas>
-            <span id="hud-progress" class="progress-text">0 / 0</span>
+            <span id="hud-progress" class="progress-text hidden"></span>
           </div>
           <div class="hud-quick-btns">
             <button id="btn-autohit" class="icon-btn icon-btn-subtle" type="button" title="Toggle Auto-Hit Assist" aria-pressed="false">
-              <span class="btn-tag">A</span>
+              <span id="btn-autohit-icon" class="icon-slot-sm"></span>
             </button>
             <button id="btn-mute" class="icon-btn icon-btn-subtle" type="button" title="Toggle Sound" aria-pressed="false">
               <svg id="icon-sound-on" class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
@@ -144,28 +146,39 @@
       <!-- Contextual Interact Prompt (Desktop) -->
       <div id="hud-interact-banner" class="interact-banner hidden">
         <span class="interact-key">F</span>
+        <span id="hud-interact-icon" class="hud-inline-icon"></span>
         <span id="hud-interact-text">Interact</span>
       </div>
 
-      <!-- Compact Loadout Strip (Desktop Only — Hidden on Touch Devices) -->
+      <!-- Non-Blocking Floating Gear Compare Card (Zero Pause, Zero Dimmed Backdrop) -->
+      <div id="dc-compare-tray" class="dc-compare-tray hidden" role="region" aria-label="Gear Comparison"></div>
+
+      <!-- Non-Blocking Carved-Stone Lore Whisper Strip -->
+      <div id="dc-lore-whisper" class="dc-lore-whisper hidden" role="status"></div>
+
+      <!-- Compact Icon-First Loadout Strip (Desktop Only — Hidden on Touch Devices) -->
       <div id="hud-loadout" class="loadout-strip">
-        <div class="slot-card" id="slot-primary">
+        <div class="slot-tile" id="slot-primary" title="Primary Stance">
+          <span class="slot-icon" id="slot-primary-icon"></span>
+          <span class="slot-tier" id="slot-primary-tier"></span>
           <span class="slot-key">J</span>
-          <span class="slot-name" id="slot-primary-name">Vigilant Edge</span>
         </div>
-        <div class="slot-card" id="slot-secondary">
+        <div class="slot-tile" id="slot-secondary" title="Secondary Relic">
+          <span class="slot-icon" id="slot-secondary-icon"></span>
+          <span class="slot-tier" id="slot-secondary-tier"></span>
           <span class="slot-key">K</span>
-          <span class="slot-name" id="slot-secondary-name">Aegis Shield</span>
           <div class="slot-cd" id="slot-secondary-cd"></div>
         </div>
-        <div class="slot-card" id="slot-skill1">
+        <div class="slot-tile is-empty" id="slot-skill1" title="Skill I">
+          <span class="slot-icon" id="slot-skill1-icon"></span>
+          <span class="slot-tier" id="slot-skill1-tier"></span>
           <span class="slot-key">Q</span>
-          <span class="slot-name" id="slot-skill1-name">Empty</span>
           <div class="slot-cd" id="slot-skill1-cd"></div>
         </div>
-        <div class="slot-card" id="slot-skill2">
+        <div class="slot-tile is-empty" id="slot-skill2" title="Skill II">
+          <span class="slot-icon" id="slot-skill2-icon"></span>
+          <span class="slot-tier" id="slot-skill2-tier"></span>
           <span class="slot-key">E</span>
-          <span class="slot-name" id="slot-skill2-name">Empty</span>
           <div class="slot-cd" id="slot-skill2-cd"></div>
         </div>
         <div class="oath-pips" id="hud-oaths" title="Equipped Oath Perks"></div>
@@ -190,41 +203,34 @@
           </div>
         </div>
 
-        <!-- Right: Uncramped Dead Cells Mobile Button Arc (Zero Amber, Crisp SVG Icons) -->
+        <!-- Right: Uncramped Dead Cells Mobile Button Arc (Dynamic Equipped Item Icons) -->
         <div id="touch-right" class="touch-right">
           <button id="tbtn-interact" class="dc-btn dc-interact hidden" type="button" data-action="interact" aria-label="Interact">
-            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <polygon points="12,3 21,12 12,21 3,12" fill="none" stroke="currentColor" stroke-width="2"/>
-              <polygon points="12,8 16,12 12,16 8,12" fill="currentColor"/>
-            </svg>
+            <span class="dc-icon-slot" id="tbtn-interact-icon"></span>
+            <span class="dc-tier-pip" id="tbtn-interact-tier"></span>
             <span id="tbtn-interact-sub" class="sr-only">ACT</span>
           </button>
 
           <!-- Skill 1 & Skill 2: Compact Dead Cells Rounded-Square Frames -->
-          <button id="tbtn-skill1" class="dc-btn dc-square dc-skill1" type="button" data-action="skill1" aria-label="Skill 1">
+          <button id="tbtn-skill1" class="dc-btn dc-square dc-skill1 is-empty" type="button" data-action="skill1" aria-label="Skill 1">
             <span class="dc-cd-fill" id="tbtn-skill1-fill"></span>
-            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-              <circle cx="12" cy="19" r="1.5" fill="currentColor"/>
-            </svg>
+            <span class="dc-icon-slot" id="tbtn-skill1-icon"></span>
+            <span class="dc-tier-pip" id="tbtn-skill1-tier"></span>
             <span id="tbtn-skill1-cd" class="dc-cd-text"></span>
           </button>
 
-          <button id="tbtn-skill2" class="dc-btn dc-square dc-skill2" type="button" data-action="skill2" aria-label="Skill 2">
+          <button id="tbtn-skill2" class="dc-btn dc-square dc-skill2 is-empty" type="button" data-action="skill2" aria-label="Skill 2">
             <span class="dc-cd-fill" id="tbtn-skill2-fill"></span>
-            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <polyline points="13,2 5,13 12,13 11,22 19,11 12,11 13,2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-            </svg>
+            <span class="dc-icon-slot" id="tbtn-skill2-icon"></span>
+            <span class="dc-tier-pip" id="tbtn-skill2-tier"></span>
             <span id="tbtn-skill2-cd" class="dc-cd-text"></span>
           </button>
 
-          <!-- Secondary Relic: Crisp Shield/Relic Circle -->
+          <!-- Secondary Relic: Dynamic Relic Icon -->
           <button id="tbtn-secondary" class="dc-btn dc-circle dc-secondary" type="button" data-action="secondary" aria-label="Secondary Relic">
             <span class="dc-cd-fill" id="tbtn-secondary-fill"></span>
-            <svg class="dc-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3l8 3.5v6c0 4.5-3.3 7.5-8 9-4.7-1.5-8-4.5-8-9v-6L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-              <line x1="12" y1="6.5" x2="12" y2="18" stroke="currentColor" stroke-width="1.5" opacity="0.65"/>
-            </svg>
+            <span class="dc-icon-slot" id="tbtn-secondary-icon"></span>
+            <span class="dc-tier-pip" id="tbtn-secondary-tier"></span>
             <span id="tbtn-secondary-cd" class="dc-cd-text"></span>
           </button>
 
@@ -239,13 +245,10 @@
             <span id="tbtn-dash-cd" class="dc-cd-text"></span>
           </button>
 
-          <!-- Primary Sword: Crisp Diagonal Blade Icon -->
+          <!-- Primary Sword: Dynamic Stance Icon -->
           <button id="tbtn-primary" class="dc-btn dc-circle dc-primary" type="button" data-action="primary" aria-label="Sword Strike">
-            <svg class="dc-icon dc-icon-lg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M19.5 4.5L9.5 14.5M19.5 4.5l-4.2.8-8.3 8.3M19.5 4.5l-.8 4.2-8.3 8.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M6.5 12.5l5 5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
-              <path d="M7.5 16.5l-3 3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-            </svg>
+            <span class="dc-icon-slot dc-icon-slot-lg" id="tbtn-primary-icon"></span>
+            <span class="dc-tier-pip" id="tbtn-primary-tier"></span>
           </button>
 
           <!-- Jump: Crisp Up Chevron -->
@@ -283,11 +286,11 @@
         </nav>
 
         <div class="title-stats-line">
-          <span id="title-seal-badge">0S</span>
+          <span id="title-seal-badge" class="title-stat-chip">0S</span>
           <span class="dot">&bull;</span>
-          <span id="title-shards-badge">0 SHARDS</span>
+          <span id="title-shards-badge" class="title-stat-chip">0</span>
           <span class="dot">&bull;</span>
-          <span id="title-lore-badge">0/12 TABLETS</span>
+          <span id="title-lore-badge" class="title-stat-chip">0/12</span>
         </div>
       </div>
     </div>
@@ -310,6 +313,7 @@
 
   <!-- Scripts loaded in strict dependency order -->
   <script src="js/data.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/pixel_sprites.js"></script>
   <script src="js/audio_render.js"></script>
   <script src="js/world_combat.js"></script>

@@ -19,9 +19,9 @@
       virtues: ['temper', 'acuity'],
       baseDamage: 26,
       combo: [
-        { startup: 0.06, active: 0.11, recovery: 0.12, reach: 58, arc: 115, mult: 1.0, lunge: 45 },
-        { startup: 0.05, active: 0.11, recovery: 0.13, reach: 62, arc: 130, mult: 1.15, lunge: 55 },
-        { startup: 0.08, active: 0.13, recovery: 0.18, reach: 78, arc: 72, mult: 1.45, lunge: 95 }
+        { startup: 0.06, active: 0.11, recovery: 0.12, reach: 58, arc: 115, mult: 1.0, lunge: 45, anim: { style: 'slash_down', windAng: -1.40, endAng: 1.75, thrustPx: 14 } },
+        { startup: 0.05, active: 0.11, recovery: 0.13, reach: 62, arc: 130, mult: 1.15, lunge: 55, anim: { style: 'slash_up', windAng: 1.75, endAng: -1.30, thrustPx: 16 } },
+        { startup: 0.08, active: 0.13, recovery: 0.18, reach: 78, arc: 72, mult: 1.45, lunge: 95, anim: { style: 'thrust', windAng: 1.57, endAng: 1.57, thrustPx: 30 } }
       ],
       critCond: 'combo_finisher_or_unscathed',
       critMult: 1.9,
@@ -36,8 +36,8 @@
       virtues: ['temper', 'bastion'],
       baseDamage: 42,
       combo: [
-        { startup: 0.13, active: 0.15, recovery: 0.22, reach: 74, arc: 160, mult: 1.15, lunge: 60 },
-        { startup: 0.16, active: 0.16, recovery: 0.28, reach: 84, arc: 175, mult: 1.55, lunge: 85 }
+        { startup: 0.13, active: 0.15, recovery: 0.22, reach: 74, arc: 160, mult: 1.15, lunge: 60, anim: { style: 'heavy_cleave', windAng: -2.15, endAng: 2.05, thrustPx: 16 } },
+        { startup: 0.16, active: 0.16, recovery: 0.28, reach: 84, arc: 175, mult: 1.55, lunge: 85, anim: { style: 'heavy_cleave', windAng: -2.40, endAng: 2.25, thrustPx: 22 } }
       ],
       critCond: 'target_fractured_or_staggered',
       critMult: 2.2,
@@ -52,11 +52,11 @@
       virtues: ['temper'],
       baseDamage: 17,
       combo: [
-        { startup: 0.04, active: 0.08, recovery: 0.08, reach: 50, arc: 105, mult: 0.85, lunge: 35 },
-        { startup: 0.03, active: 0.08, recovery: 0.08, reach: 52, arc: 115, mult: 0.9, lunge: 40 },
-        { startup: 0.03, active: 0.09, recovery: 0.09, reach: 55, arc: 125, mult: 1.0, lunge: 45 },
-        { startup: 0.04, active: 0.09, recovery: 0.09, reach: 58, arc: 135, mult: 1.1, lunge: 55 },
-        { startup: 0.05, active: 0.12, recovery: 0.15, reach: 66, arc: 155, mult: 1.35, lunge: 75 }
+        { startup: 0.04, active: 0.08, recovery: 0.08, reach: 50, arc: 105, mult: 0.85, lunge: 35, anim: { style: 'flurry', windAng: -1.00, endAng: 1.35, thrustPx: 10 } },
+        { startup: 0.03, active: 0.08, recovery: 0.08, reach: 52, arc: 115, mult: 0.9, lunge: 40, anim: { style: 'flurry', windAng: 1.30, endAng: -1.10, thrustPx: 11 } },
+        { startup: 0.03, active: 0.09, recovery: 0.09, reach: 55, arc: 125, mult: 1.0, lunge: 45, anim: { style: 'flurry', windAng: -1.15, endAng: 1.45, thrustPx: 12 } },
+        { startup: 0.04, active: 0.09, recovery: 0.09, reach: 58, arc: 135, mult: 1.1, lunge: 55, anim: { style: 'flurry', windAng: 1.45, endAng: -1.20, thrustPx: 14 } },
+        { startup: 0.05, active: 0.12, recovery: 0.15, reach: 66, arc: 155, mult: 1.35, lunge: 75, anim: { style: 'thrust', windAng: 1.57, endAng: 1.57, thrustPx: 26 } }
       ],
       critCond: 'streak_6',
       critMult: 1.85,
@@ -71,9 +71,9 @@
       virtues: ['acuity'],
       baseDamage: 29,
       combo: [
-        { startup: 0.06, active: 0.10, recovery: 0.12, reach: 86, arc: 45, mult: 1.0, lunge: 70 },
-        { startup: 0.06, active: 0.10, recovery: 0.12, reach: 90, arc: 45, mult: 1.1, lunge: 80 },
-        { startup: 0.08, active: 0.13, recovery: 0.18, reach: 104, arc: 50, mult: 1.35, lunge: 115 }
+        { startup: 0.06, active: 0.10, recovery: 0.12, reach: 86, arc: 45, mult: 1.0, lunge: 70, anim: { style: 'thrust', windAng: 1.57, endAng: 1.57, thrustPx: 26 } },
+        { startup: 0.06, active: 0.10, recovery: 0.12, reach: 90, arc: 45, mult: 1.1, lunge: 80, anim: { style: 'thrust', windAng: 1.50, endAng: 1.50, thrustPx: 30 } },
+        { startup: 0.08, active: 0.13, recovery: 0.18, reach: 104, arc: 50, mult: 1.35, lunge: 115, anim: { style: 'thrust', windAng: 1.57, endAng: 1.57, thrustPx: 38 } }
       ],
       critCond: 'tip_sweetspot',
       critMult: 2.15,
@@ -88,9 +88,9 @@
       virtues: ['bastion', 'temper'],
       baseDamage: 30,
       combo: [
-        { startup: 0.07, active: 0.12, recovery: 0.13, reach: 62, arc: 140, mult: 1.0, lunge: 50 },
-        { startup: 0.07, active: 0.12, recovery: 0.14, reach: 66, arc: 150, mult: 1.15, lunge: 60 },
-        { startup: 0.09, active: 0.14, recovery: 0.19, reach: 74, arc: 165, mult: 1.4, lunge: 85 }
+        { startup: 0.07, active: 0.12, recovery: 0.13, reach: 62, arc: 140, mult: 1.0, lunge: 50, anim: { style: 'slash_up', windAng: 1.55, endAng: -1.40, thrustPx: 14 } },
+        { startup: 0.07, active: 0.12, recovery: 0.14, reach: 66, arc: 150, mult: 1.15, lunge: 60, anim: { style: 'slash_down', windAng: -1.45, endAng: 1.70, thrustPx: 16 } },
+        { startup: 0.09, active: 0.14, recovery: 0.19, reach: 74, arc: 165, mult: 1.4, lunge: 85, anim: { style: 'heavy_cleave', windAng: 1.85, endAng: -1.85, thrustPx: 20 } }
       ],
       critCond: 'post_parry_or_perfect_dash',
       critMult: 2.25,
@@ -105,9 +105,9 @@
       virtues: ['temper'],
       baseDamage: 27,
       combo: [
-        { startup: 0.07, active: 0.11, recovery: 0.13, reach: 64, arc: 135, mult: 1.0, lunge: 50 },
-        { startup: 0.07, active: 0.12, recovery: 0.13, reach: 68, arc: 145, mult: 1.1, lunge: 60 },
-        { startup: 0.09, active: 0.14, recovery: 0.20, reach: 76, arc: 165, mult: 1.35, lunge: 80 }
+        { startup: 0.07, active: 0.11, recovery: 0.13, reach: 64, arc: 135, mult: 1.0, lunge: 50, anim: { style: 'slash_down', windAng: -1.50, endAng: 1.70, thrustPx: 14 } },
+        { startup: 0.07, active: 0.12, recovery: 0.13, reach: 68, arc: 145, mult: 1.1, lunge: 60, anim: { style: 'slash_up', windAng: 1.70, endAng: -1.35, thrustPx: 16 } },
+        { startup: 0.09, active: 0.14, recovery: 0.20, reach: 76, arc: 165, mult: 1.35, lunge: 80, anim: { style: 'heavy_cleave', windAng: -2.05, endAng: 2.05, thrustPx: 20 } }
       ],
       critCond: 'target_cinder_or_pitch',
       critMult: 2.05,
@@ -122,10 +122,10 @@
       virtues: ['acuity'],
       baseDamage: 25,
       combo: [
-        { startup: 0.05, active: 0.10, recovery: 0.10, reach: 60, arc: 160, mult: 0.95, lunge: 45 },
-        { startup: 0.05, active: 0.10, recovery: 0.10, reach: 64, arc: 180, mult: 1.05, lunge: 55 },
-        { startup: 0.06, active: 0.11, recovery: 0.11, reach: 68, arc: 200, mult: 1.15, lunge: 65 },
-        { startup: 0.07, active: 0.13, recovery: 0.16, reach: 74, arc: 220, mult: 1.4, lunge: 80 }
+        { startup: 0.05, active: 0.10, recovery: 0.10, reach: 60, arc: 160, mult: 0.95, lunge: 45, anim: { style: 'slash_up', windAng: 1.55, endAng: -1.45, thrustPx: 14 } },
+        { startup: 0.05, active: 0.10, recovery: 0.10, reach: 64, arc: 180, mult: 1.05, lunge: 55, anim: { style: 'slash_down', windAng: -1.55, endAng: 1.65, thrustPx: 16 } },
+        { startup: 0.06, active: 0.11, recovery: 0.11, reach: 68, arc: 200, mult: 1.15, lunge: 65, anim: { style: 'spin_arc', windAng: -1.60, endAng: 4.68, thrustPx: 18 } },
+        { startup: 0.07, active: 0.13, recovery: 0.16, reach: 74, arc: 220, mult: 1.4, lunge: 80, anim: { style: 'spin_arc', windAng: -1.60, endAng: 4.68, thrustPx: 22 } }
       ],
       critCond: 'airborne_or_wall_vault',
       critMult: 2.0,
@@ -1137,6 +1137,22 @@
     }
   ];
 
+  // --------------------------------------------------------------------------
+  // 12. SHARED BALANCE CONSTANTS (Virtue HP & Passage Reward Thresholds)
+  // --------------------------------------------------------------------------
+  var VIRTUE_HP = {
+    temper: 20,
+    acuity: 14,
+    bastion: 34
+  };
+
+  var PASSAGE_THRESHOLDS = {
+    1: { kills: 15, timeSec: 150 },
+    2: { kills: 20, timeSec: 330 },
+    3: { kills: 25, timeSec: 540 },
+    4: { kills: 30, timeSec: 780 }
+  };
+
   // Helper index maps for O(1) lookups
   function indexById(list) {
     var map = {};
@@ -1159,6 +1175,8 @@
     LORE_TABLETS: LORE_TABLETS,
     META_UPGRADES: META_UPGRADES,
     SEAL_TIERS: SEAL_TIERS,
+    VIRTUE_HP: VIRTUE_HP,
+    PASSAGE_THRESHOLDS: PASSAGE_THRESHOLDS,
     // Convenience O(1) lookup tables
     STANCES_BY_ID: indexById(STANCES),
     SECONDARY_BY_ID: indexById(SECONDARY_RELICS),

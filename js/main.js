@@ -10,6 +10,118 @@
   const STORAGE_META_KEY = 'reverence_meta_v1';
   const STORAGE_RUN_KEY = 'reverence_run_v1';
 
+  const VIRTUE_HEX = {
+    temper: '#e03c45',
+    acuity: '#9b59e8',
+    bastion: '#2ec27e'
+  };
+
+  const FALLBACK_SVG =
+    '<svg class="dc-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<polygon points="12,3 21,12 12,21 3,12" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<polygon points="12,8 16,12 12,16 8,12" fill="currentColor" opacity="0.65"/>' +
+    '</svg>';
+
+  function iconSvg(id, cls) {
+    const I = window.REV && window.REV.ICONS;
+    if (I && typeof I.svg === 'function') {
+      return I.svg(id, cls || '');
+    }
+    return cls ? FALLBACK_SVG.replace('class="dc-ico"', `class="dc-ico ${cls}"`) : FALLBACK_SVG;
+  }
+
+  function iconCritPill(item) {
+    const I = window.REV && window.REV.ICONS;
+    if (I && typeof I.critPill === 'function') return I.critPill(item) || '';
+    return '';
+  }
+
+  function iconAffixChip(affix) {
+    const I = window.REV && window.REV.ICONS;
+    if (I && typeof I.affixChip === 'function') return I.affixChip(affix) || '';
+    return '';
+  }
+
+  function iconPerkFormula(perkId) {
+    const I = window.REV && window.REV.ICONS;
+    if (I && typeof I.perkFormula === 'function') return I.perkFormula(perkId) || '';
+    return '';
+  }
+
+  function iconStatusBadge(status) {
+    if (!status) return '';
+    const stType = typeof status === 'string' ? status : status.type;
+    if (!stType) return '';
+    const I = window.REV && window.REV.ICONS;
+    if (I && typeof I.statusBadge === 'function') return I.statusBadge(stType) || '';
+    return `<span class="dc-status-badge">${iconSvg(stType)}</span>`;
+  }
+
+  function toRoman(n) {
+    const map = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    const num = Math.max(0, Math.floor(n || 0));
+    return map[num] || (num > 0 ? String(num) : '');
+  }
+
+  function shortLabel(name) {
+    if (!name) return '';
+    const words = String(name).trim().split(/\s+/);
+    if (words.length <= 2) return name;
+    return words.slice(-2).join(' ');
+  }
+
+  function calcItemDps(item, virtues) {
+    if (!item) return 0;
+    const lvl = item.level || 1;
+    const base = (item.baseDamage || 0) * (1 + (lvl - 1) * 0.22);
+    let maxV = 1;
+    if (virtues && Array.isArray(item.virtues)) {
+      for (let i = 0; i < item.virtues.length; i++) {
+        const val = virtues[item.virtues[i]] || 1;
+        if (val > maxV) maxV = val;
+      }
+    }
+    const scaled = base * Math.pow(1.15, Math.max(0, maxV - 1));
+    if (Array.isArray(item.combo) && item.combo.length > 0) {
+      let totalTime = 0;
+      let totalMult = 0;
+      for (let i = 0; i < item.combo.length; i++) {
+        const c = item.combo[i];
+        totalTime += (c.startup || 0.06) + (c.active || 0.1) + (c.recovery || 0.12);
+        totalMult += (c.mult || 1);
+      }
+      return Math.max(1, Math.round((scaled * totalMult) / Math.max(0.25, totalTime)));
+    }
+    if (item.cooldown && item.cooldown > 0) {
+      return Math.max(1, Math.round(scaled / Math.max(0.25, item.cooldown)));
+    }
+    return Math.max(1, Math.round(scaled));
+  }
+
+  function interactIconForKind(kind) {
+    switch (kind) {
+      case 'forge': return 'st_forge';
+      case 'grand_forge': return 'st_grand_forge';
+      case 'oath_stone': return 'st_oath_stone';
+      case 'reforge_anvil': return 'st_reforge_anvil';
+      case 'healing_fountain': return 'st_fountain';
+      case 'reward_door': return 'st_kill_door';
+      case 'seal_select': return 'st_seal';
+      case 'lore_tablet':
+      case 'monument': return 'st_lore_tablet';
+      case 'cursed_vault':
+      case 'cursed_chest': return 'st_cursed_vault';
+      case 'virtue_pick':
+      case 'virtue': return 'temper';
+      case 'relic_pickup': return 'act_swap';
+      case 'biome_door':
+      case 'biome_exit':
+      case 'exit_gate':
+      case 'citadel_gate': return 'act_enter';
+      default: return 'act_enter';
+    }
+  }
+
   // --------------------------------------------------------------------------
   // Safe localStorage helpers
   // --------------------------------------------------------------------------
@@ -135,12 +247,18 @@
       this.activeModal = null; // { type, payload, onClose }
       this.swordPreviewRaf = 0;
       this.swordPreviewTab = 'blades';
+      this.grandForgeTab = 'upgrades';
+      this.oathFilter = 'all';
       this.lastTime = 0;
       this.lastBiomeId = null;
       this.lastRoomIdx = -1;
       this.hudTick = 0;
       this.hpTrailPct = 100;
       this.interactPrompt = null;
+      this.compareKey = '';
+      this.biomeFadeTimer = null;
+      this.whisperTimer = null;
+      this.prevCooling = { dash: false, secondary: false, skill1: false, skill2: false };
 
       // Input state
       this.keys = new Set();
@@ -175,6 +293,7 @@
         (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
       this._cacheDOM();
+      this._initStaticIcons();
       this._bindEvents();
       this._applySettings();
       this._updateTitleScreen();
@@ -231,7 +350,9 @@
         hudStreak: $('hud-streak'),
         hudStreakCount: $('hud-streak-count'),
         hudSpeed: $('hud-speed'),
+        hudSpeedIcon: $('hud-speed-icon'),
 
+        hudBiome: $('hud-biome'),
         hudBiomeName: $('hud-biome-name'),
         hudBiomeSub: $('hud-biome-sub'),
         hudBoss: $('hud-boss'),
@@ -242,24 +363,32 @@
         hudProgress: $('hud-progress'),
 
         btnAutohit: $('btn-autohit'),
+        btnAutohitIcon: $('btn-autohit-icon'),
         btnMute: $('btn-mute'),
         iconSoundOn: $('icon-sound-on'),
         iconSoundOff: $('icon-sound-off'),
         btnPause: $('btn-pause'),
 
         hudInteractBanner: $('hud-interact-banner'),
+        hudInteractIcon: $('hud-interact-icon'),
         hudInteractText: $('hud-interact-text'),
+        dcCompareTray: $('dc-compare-tray'),
+        dcLoreWhisper: $('dc-lore-whisper'),
 
         slotPrimary: $('slot-primary'),
-        slotPrimaryName: $('slot-primary-name'),
+        slotPrimaryIcon: $('slot-primary-icon'),
+        slotPrimaryTier: $('slot-primary-tier'),
         slotSecondary: $('slot-secondary'),
-        slotSecondaryName: $('slot-secondary-name'),
+        slotSecondaryIcon: $('slot-secondary-icon'),
+        slotSecondaryTier: $('slot-secondary-tier'),
         slotSecondaryCd: $('slot-secondary-cd'),
         slotSkill1: $('slot-skill1'),
-        slotSkill1Name: $('slot-skill1-name'),
+        slotSkill1Icon: $('slot-skill1-icon'),
+        slotSkill1Tier: $('slot-skill1-tier'),
         slotSkill1Cd: $('slot-skill1-cd'),
         slotSkill2: $('slot-skill2'),
-        slotSkill2Name: $('slot-skill2-name'),
+        slotSkill2Icon: $('slot-skill2-icon'),
+        slotSkill2Tier: $('slot-skill2-tier'),
         slotSkill2Cd: $('slot-skill2-cd'),
         hudOaths: $('hud-oaths'),
 
@@ -267,19 +396,29 @@
         vstickZone: $('vstick-zone'),
         vstickNub: $('vstick-nub'),
         tbtnInteract: $('tbtn-interact'),
+        tbtnInteractIcon: $('tbtn-interact-icon'),
+        tbtnInteractTier: $('tbtn-interact-tier'),
         tbtnInteractSub: $('tbtn-interact-sub'),
         tbtnFlaskCount: $('tbtn-flask-count'),
         tbtnPrimary: $('tbtn-primary'),
+        tbtnPrimaryIcon: $('tbtn-primary-icon'),
+        tbtnPrimaryTier: $('tbtn-primary-tier'),
         tbtnSecondary: $('tbtn-secondary'),
+        tbtnSecondaryIcon: $('tbtn-secondary-icon'),
+        tbtnSecondaryTier: $('tbtn-secondary-tier'),
         tbtnSecondaryCd: $('tbtn-secondary-cd'),
         tbtnSecondaryFill: $('tbtn-secondary-fill'),
         tbtnDash: $('tbtn-dash'),
         tbtnDashCd: $('tbtn-dash-cd'),
         tbtnDashFill: $('tbtn-dash-fill'),
         tbtnSkill1: $('tbtn-skill1'),
+        tbtnSkill1Icon: $('tbtn-skill1-icon'),
+        tbtnSkill1Tier: $('tbtn-skill1-tier'),
         tbtnSkill1Cd: $('tbtn-skill1-cd'),
         tbtnSkill1Fill: $('tbtn-skill1-fill'),
         tbtnSkill2: $('tbtn-skill2'),
+        tbtnSkill2Icon: $('tbtn-skill2-icon'),
+        tbtnSkill2Tier: $('tbtn-skill2-tier'),
         tbtnSkill2Cd: $('tbtn-skill2-cd'),
         tbtnSkill2Fill: $('tbtn-skill2-fill'),
 
@@ -291,6 +430,18 @@
         modalBody: $('modal-body'),
         modalFooter: $('modal-footer')
       };
+    }
+
+    _initStaticIcons() {
+      if (this.dom.btnAutohitIcon) {
+        this.dom.btnAutohitIcon.innerHTML = iconSvg('act_autohit');
+      }
+      if (this.dom.hudSpeedIcon) {
+        this.dom.hudSpeedIcon.innerHTML = iconSvg('act_speed');
+      }
+      if (this.dom.tbtnInteractIcon) {
+        this.dom.tbtnInteractIcon.innerHTML = iconSvg('act_enter', 'dc-icon');
+      }
     }
 
     _unlockAudio() {
@@ -355,7 +506,7 @@
         this._applySettings();
         this.saveMeta();
         this.sound.play('ui_tap');
-        this.showToast(this.meta.settings.autoHit ? 'Auto-Hit Assist: ON' : 'Auto-Hit Assist: OFF', 'gold');
+        this.showToast(this.meta.settings.autoHit ? 'AUTO-HIT ON' : 'AUTO-HIT OFF', 'gold');
       });
 
       this.dom.btnMute.addEventListener('click', () => {
@@ -398,6 +549,18 @@
             this.openModal('settings', { fromTitle: false });
           }
           return;
+        }
+
+        // Instant 1/2/3 hotkeys for Virtue Scroll Picker
+        if (this.activeModal && this.activeModal.type === 'virtue_pick') {
+          const vMap = { Digit1: 'temper', Digit2: 'acuity', Digit3: 'bastion' };
+          if (vMap[code]) {
+            e.preventDefault();
+            const pld = this.activeModal.payload || {};
+            this.sound.play('virtue');
+            this._commitChoice('virtue_pick', { virtue: vMap[code], interactableId: pld.interactableId });
+            return;
+          }
         }
 
         if (this.activeModal || this.mode !== 'playing') return;
@@ -716,16 +879,16 @@
     // ------------------------------------------------------------------------
     _updateTitleScreen() {
       const totalLore = (window.REV.DATA && window.REV.DATA.LORE_TABLETS) ? window.REV.DATA.LORE_TABLETS.length : 12;
-      this.dom.titleSealBadge.textContent = `Seal Tier ${this.meta.activeSealTier}S`;
-      this.dom.titleShardsBadge.textContent = `${this.meta.emberShards} Ember Shards`;
-      this.dom.titleLoreBadge.textContent = `${this.meta.discoveredLore.length} / ${totalLore} Tablets`;
+      this.dom.titleSealBadge.innerHTML = `${iconSvg('st_seal')}<span>${this.meta.activeSealTier}S</span>`;
+      this.dom.titleShardsBadge.innerHTML = `${iconSvg('stat_shard')}<span>${this.meta.emberShards}</span>`;
+      this.dom.titleLoreBadge.innerHTML = `${iconSvg('st_lore_tablet')}<span>${this.meta.discoveredLore.length}/${totalLore}</span>`;
 
       this.savedRun = storageGet(STORAGE_RUN_KEY);
       if (this.savedRun && this.savedRun.biomeId) {
         const biomeObj = window.REV.DATA && window.REV.DATA.BIOMES && window.REV.DATA.BIOMES[this.savedRun.biomeId];
         const bName = biomeObj ? biomeObj.name : this.savedRun.biomeId;
         this.dom.btnContinueRun.classList.remove('hidden');
-        this.dom.btnContinueSub.textContent = `${bName} • ${this.savedRun.sealTier || 0}S`;
+        this.dom.btnContinueSub.textContent = `${bName} · ${this.savedRun.sealTier || 0}S`;
       } else {
         this.dom.btnContinueRun.classList.add('hidden');
       }
@@ -735,6 +898,7 @@
       this.mode = 'playing';
       this.dom.titleScreen.classList.add('hidden');
       this.dom.hudLayer.classList.remove('hidden');
+      this._hideCompareTray();
       this._updateTouchVisibility();
       if (this.engine && typeof this.engine.startHub === 'function') {
         this.engine.startHub(this._toEngineMeta());
@@ -750,14 +914,16 @@
       this.mode = 'playing';
       this.dom.titleScreen.classList.add('hidden');
       this.dom.hudLayer.classList.remove('hidden');
+      this._hideCompareTray();
       this._updateTouchVisibility();
       this.engine.loadRunState(this.savedRun, this._toEngineMeta());
-      this.showToast('Run Restored from Auto-Save', 'gold');
+      this.showToast('RUN RESTORED', 'gold');
     }
 
     returnToTitle() {
       this.saveAll();
       this.closeModal();
+      this._hideCompareTray();
       this.mode = 'title';
       this.dom.hudLayer.classList.add('hidden');
       this.dom.touchControls.classList.add('hidden');
@@ -909,10 +1075,18 @@
             this._updateHUD(state);
           }
 
-          // Auto-save whenever biome changes
+          // Auto-save & gently auto-fade biome banner whenever biome changes
           const curBiomeId = state.biome && state.biome.id;
           if (curBiomeId && curBiomeId !== this.lastBiomeId) {
             this.lastBiomeId = curBiomeId;
+            this._passageFlaskBought = false;
+            if (this.dom.hudBiome) {
+              this.dom.hudBiome.classList.remove('biome-faded');
+              if (this.biomeFadeTimer) clearTimeout(this.biomeFadeTimer);
+              this.biomeFadeTimer = setTimeout(() => {
+                if (this.dom.hudBiome) this.dom.hudBiome.classList.add('biome-faded');
+              }, 3200);
+            }
             if (this.sound && typeof this.sound.setAmbient === 'function') {
               this.sound.setAmbient(state.biome.ambientType || 'wind', 0.6);
             }
@@ -927,6 +1101,25 @@
     // ------------------------------------------------------------------------
     // HUD & Minimap Updates
     // ------------------------------------------------------------------------
+    _syncSlotIcon(el, iconEl, tierEl, item, fallbackId, iconCls) {
+      if (!el) return;
+      const isEmpty = !item;
+      el.classList.toggle('is-empty', isEmpty);
+      const nextId = (item && item.id) || fallbackId || '';
+      if (iconEl && el.dataset.iconId !== nextId) {
+        el.dataset.iconId = nextId;
+        iconEl.innerHTML = nextId ? iconSvg(nextId, iconCls || 'dc-icon') : '';
+      }
+      if (tierEl) {
+        const tierTxt = (item && item.level > 1) ? toRoman(item.level) : '';
+        if (tierEl.textContent !== tierTxt) tierEl.textContent = tierTxt;
+      }
+      if (item && item.name) {
+        el.title = item.name;
+      }
+      this._applyVirtueTint(el, item);
+    }
+
     _updateHUD(state) {
       const p = state.player || {};
       const hp = Math.max(0, Math.ceil(p.hp || 0));
@@ -982,7 +1175,7 @@
       this.dom.hudShards.textContent = String(carriedShards);
       this.dom.hudGold.textContent = String(p.gold != null ? p.gold : 0);
 
-      // Dead Cells No-Hit Kill Streak & Speed Boost HUD
+      // Dead Cells No-Hit Kill Streak & Speed Boost Icon
       const ks = p.killStreak || 0;
       if (this.dom.hudStreak) {
         this.dom.hudStreak.classList.toggle('hidden', ks <= 0);
@@ -996,7 +1189,7 @@
       // Biome Banner
       if (state.biome) {
         this.dom.hudBiomeName.textContent = state.biome.name || 'Iron Citadel';
-        this.dom.hudBiomeSub.textContent = state.biome.tier === 0 ? 'Hub' : `Tier ${state.biome.tier}`;
+        this.dom.hudBiomeSub.textContent = state.biome.tier === 0 ? 'HUB' : (state.mode === 'transition' ? 'PASSAGE' : `T${state.biome.tier}`);
       }
 
       // Boss Bar
@@ -1004,34 +1197,29 @@
       if (boss && !boss.dead && boss.hp > 0) {
         this.dom.hudBoss.classList.remove('hidden');
         this.dom.hudBossName.textContent = (boss.name || 'CITADEL TITAN').toUpperCase();
-        this.dom.hudBossSub.textContent = boss.subtitle || (boss.phase ? `Phase ${boss.phase}` : 'Boss');
+        this.dom.hudBossSub.textContent = boss.phase ? `PHASE ${boss.phase}` : 'TITAN';
         const bpct = Math.max(0, Math.min(100, (boss.hp / Math.max(1, boss.maxHp)) * 100));
         this.dom.hudBossFill.style.width = `${bpct}%`;
       } else {
         this.dom.hudBoss.classList.add('hidden');
       }
 
-      // Loadout & Cooldowns (supports both world_combat.js direct fields and nested loadout/cooldowns)
+      // Dynamic Equipped Weapon/Relic/Skill Icons (Desktop 52x52 Tiles + Touch Buttons)
       const loadout = p.loadout || {};
       const primary = p.primary || loadout.primary;
       const secondary = p.secondary || loadout.secondary;
       const skill1 = (Array.isArray(p.skills) ? p.skills[0] : null) || loadout.skill1;
       const skill2 = (Array.isArray(p.skills) ? p.skills[1] : null) || loadout.skill2;
 
-      this.dom.slotPrimaryName.textContent = (primary && primary.name) || 'Vigilant Edge';
-      this.dom.slotSecondaryName.textContent = (secondary && secondary.name) || 'None';
-      this.dom.slotSkill1Name.textContent = (skill1 && skill1.name) || 'Empty';
-      this.dom.slotSkill2Name.textContent = (skill2 && skill2.name) || 'Empty';
+      this._syncSlotIcon(this.dom.slotPrimary, this.dom.slotPrimaryIcon, this.dom.slotPrimaryTier, primary, 'vigilant_edge', 'dc-icon');
+      this._syncSlotIcon(this.dom.slotSecondary, this.dom.slotSecondaryIcon, this.dom.slotSecondaryTier, secondary, 'aegis_shield', 'dc-icon');
+      this._syncSlotIcon(this.dom.slotSkill1, this.dom.slotSkill1Icon, this.dom.slotSkill1Tier, skill1, '', 'dc-icon');
+      this._syncSlotIcon(this.dom.slotSkill2, this.dom.slotSkill2Icon, this.dom.slotSkill2Tier, skill2, '', 'dc-icon');
 
-      // Apply Dead Cells Virtue tint borders (Red Temper / Purple Acuity / Green Bastion)
-      this._applyVirtueTint(this.dom.slotPrimary, primary);
-      this._applyVirtueTint(this.dom.slotSecondary, secondary);
-      this._applyVirtueTint(this.dom.slotSkill1, skill1);
-      this._applyVirtueTint(this.dom.slotSkill2, skill2);
-      this._applyVirtueTint(this.dom.tbtnPrimary, primary);
-      this._applyVirtueTint(this.dom.tbtnSecondary, secondary);
-      this._applyVirtueTint(this.dom.tbtnSkill1, skill1);
-      this._applyVirtueTint(this.dom.tbtnSkill2, skill2);
+      this._syncSlotIcon(this.dom.tbtnPrimary, this.dom.tbtnPrimaryIcon, this.dom.tbtnPrimaryTier, primary, 'vigilant_edge', 'dc-icon dc-icon-lg');
+      this._syncSlotIcon(this.dom.tbtnSecondary, this.dom.tbtnSecondaryIcon, this.dom.tbtnSecondaryTier, secondary, 'aegis_shield', 'dc-icon');
+      this._syncSlotIcon(this.dom.tbtnSkill1, this.dom.tbtnSkill1Icon, this.dom.tbtnSkill1Tier, skill1, '', 'dc-icon');
+      this._syncSlotIcon(this.dom.tbtnSkill2, this.dom.tbtnSkill2Icon, this.dom.tbtnSkill2Tier, skill2, '', 'dc-icon');
 
       const cds = p.cooldowns || {};
       const dashCd = p.dashCooldown || 0;
@@ -1043,12 +1231,12 @@
       const sk2Cd = (Array.isArray(p.skillCooldowns) && p.skillCooldowns[1] != null) ? p.skillCooldowns[1] : (cds.skill2 || 0);
       const sk2Max = (skill2 && skill2.cooldown) || 6;
 
-      this._setCooldownUI(null, this.dom.tbtnDash, this.dom.tbtnDashCd, this.dom.tbtnDashFill, dashCd, dashMax, true);
-      this._setCooldownUI(this.dom.slotSecondaryCd, this.dom.tbtnSecondary, this.dom.tbtnSecondaryCd, this.dom.tbtnSecondaryFill, secCd, secMax, false);
-      this._setCooldownUI(this.dom.slotSkill1Cd, this.dom.tbtnSkill1, this.dom.tbtnSkill1Cd, this.dom.tbtnSkill1Fill, sk1Cd, sk1Max, false);
-      this._setCooldownUI(this.dom.slotSkill2Cd, this.dom.tbtnSkill2, this.dom.tbtnSkill2Cd, this.dom.tbtnSkill2Fill, sk2Cd, sk2Max, false);
+      this._setCooldownUI('dash', null, null, this.dom.tbtnDash, this.dom.tbtnDashCd, this.dom.tbtnDashFill, dashCd, dashMax, true);
+      this._setCooldownUI('secondary', this.dom.slotSecondary, this.dom.slotSecondaryCd, this.dom.tbtnSecondary, this.dom.tbtnSecondaryCd, this.dom.tbtnSecondaryFill, secCd, secMax, false);
+      this._setCooldownUI('skill1', this.dom.slotSkill1, this.dom.slotSkill1Cd, this.dom.tbtnSkill1, this.dom.tbtnSkill1Cd, this.dom.tbtnSkill1Fill, sk1Cd, sk1Max, false);
+      this._setCooldownUI('skill2', this.dom.slotSkill2, this.dom.slotSkill2Cd, this.dom.tbtnSkill2, this.dom.tbtnSkill2Cd, this.dom.tbtnSkill2Fill, sk2Cd, sk2Max, false);
 
-      // Oath Perks pips
+      // Oath Perks 26x26 SVG Badges
       const oaths = p.oathPerks || [];
       if (this.dom.hudOaths.dataset.sig !== oaths.join(',')) {
         this.dom.hudOaths.dataset.sig = oaths.join(',');
@@ -1056,18 +1244,27 @@
         const perksMap = (window.REV.DATA && window.REV.DATA.PERKS_BY_ID) || {};
         oaths.forEach((id) => {
           const perk = perksMap[id];
-          const pip = document.createElement('span');
-          pip.className = `oath-pip ${perk ? 'v-' + perk.virtue : ''}`;
-          pip.title = perk ? `${perk.name}: ${perk.desc}` : id;
-          this.dom.hudOaths.appendChild(pip);
+          const badge = document.createElement('span');
+          badge.className = `oath-badge ${perk ? 'v-' + perk.virtue : ''}`;
+          badge.title = perk ? perk.name : id;
+          badge.innerHTML = iconSvg(id);
+          this.dom.hudOaths.appendChild(badge);
         });
       }
 
-      // Progress text (enemies remaining)
+      // Progress Counter ([act_foes] X/Y — hidden in Hub/Passage)
       const enemies = state.enemies || [];
-      const alive = enemies.filter(e => !e.dead && e.hp > 0).length;
       const total = enemies.length;
-      this.dom.hudProgress.textContent = total > 0 ? `Foes: ${alive}/${total}` : 'Sanctuary';
+      const inSanctuary = state.mode === 'hub' || state.mode === 'transition' || total === 0;
+      this.dom.hudProgress.classList.toggle('hidden', inSanctuary);
+      if (!inSanctuary) {
+        const alive = enemies.filter(e => !e.dead && e.hp > 0).length;
+        const progKey = `${alive}/${total}`;
+        if (this.dom.hudProgress.dataset.sig !== progKey) {
+          this.dom.hudProgress.dataset.sig = progKey;
+          this.dom.hudProgress.innerHTML = `${iconSvg('act_foes')}<span>${progKey}</span>`;
+        }
+      }
 
       // Minimap
       this._renderMinimap(state);
@@ -1075,29 +1272,52 @@
 
     _applyVirtueTint(el, item) {
       if (!el) return;
-      el.classList.remove('v-temper', 'v-acuity', 'v-bastion');
-      const v = item && Array.isArray(item.virtues) && item.virtues[0];
-      if (v === 'temper' || v === 'acuity' || v === 'bastion') {
-        el.classList.add(`v-${v}`);
+      el.classList.remove('v-temper', 'v-acuity', 'v-bastion', 'v-dual');
+      el.style.removeProperty('--v1');
+      el.style.removeProperty('--v2');
+      const vs = item && Array.isArray(item.virtues) ? item.virtues : [];
+      if (vs.length >= 2 && VIRTUE_HEX[vs[0]] && VIRTUE_HEX[vs[1]]) {
+        el.style.setProperty('--v1', VIRTUE_HEX[vs[0]]);
+        el.style.setProperty('--v2', VIRTUE_HEX[vs[1]]);
+        el.classList.add('v-dual', `v-${vs[0]}`);
+      } else if (vs.length >= 1 && VIRTUE_HEX[vs[0]]) {
+        el.style.setProperty('--v1', VIRTUE_HEX[vs[0]]);
+        el.classList.add(`v-${vs[0]}`);
       }
     }
 
-    _setCooldownUI(slotEl, touchBtnEl, touchCdTextEl, touchFillEl, sec, maxSec, hideShortText) {
-      if (sec > 0.04) {
+    _triggerReadyPop(el) {
+      if (!el) return;
+      el.classList.remove('cd-ready-pop');
+      void el.offsetWidth;
+      el.classList.add('cd-ready-pop');
+      setTimeout(() => el.classList.remove('cd-ready-pop'), 300);
+    }
+
+    _setCooldownUI(slotKey, slotTileEl, slotCdEl, touchBtnEl, touchCdTextEl, touchFillEl, sec, maxSec, hideShortText) {
+      const isCooling = sec > 0.04;
+      const wasCooling = !!this.prevCooling[slotKey];
+      this.prevCooling[slotKey] = isCooling;
+
+      if (isCooling) {
         const pct = Math.max(0, Math.min(100, (sec / Math.max(0.05, maxSec || 1)) * 100));
         const txt = sec >= 10 ? `${Math.ceil(sec)}` : `${sec.toFixed(1)}`;
-        if (slotEl) {
-          slotEl.textContent = `${txt}s`;
-          slotEl.classList.add('cooling');
+        if (slotCdEl) {
+          slotCdEl.textContent = `${txt}s`;
+          slotCdEl.classList.add('cooling');
         }
         if (touchBtnEl) touchBtnEl.classList.add('cooling');
         if (touchFillEl) touchFillEl.style.setProperty('--cd-pct', pct.toFixed(1));
         if (touchCdTextEl) touchCdTextEl.textContent = (hideShortText && sec < 0.5) ? '' : txt;
       } else {
-        if (slotEl) slotEl.classList.remove('cooling');
+        if (slotCdEl) slotCdEl.classList.remove('cooling');
         if (touchBtnEl) touchBtnEl.classList.remove('cooling');
         if (touchFillEl) touchFillEl.style.setProperty('--cd-pct', '0');
         if (touchCdTextEl) touchCdTextEl.textContent = '';
+        if (wasCooling) {
+          this._triggerReadyPop(touchBtnEl);
+          this._triggerReadyPop(slotTileEl);
+        }
       }
     }
 
@@ -1114,15 +1334,9 @@
       const sx = cw / Math.max(1, w);
       const sy = ch / Math.max(1, h);
 
-      // Platforms or Tile grid
-      ctx.fillStyle = 'rgba(130, 145, 175, 0.45)';
-      const plats = state.world.platforms || state.world.solids;
-      if (Array.isArray(plats) && plats.length > 0) {
-        for (let i = 0; i < plats.length; i++) {
-          const pl = plats[i];
-          ctx.fillRect(pl.x * sx, pl.y * sy, Math.max(1.5, pl.w * sx), Math.max(1.5, pl.h * sy));
-        }
-      } else if (Array.isArray(state.world.tiles)) {
+      // Tile grid with exact standardized tile IDs:
+      // 1=SOLID, 2=PLATFORM, 3=BREAKABLE (amber), 4=WATER (cyan), 5=SPIKE (crimson), 6=BREAKABLE_WALL (dim gold)
+      if (Array.isArray(state.world.tiles)) {
         const tiles = state.world.tiles;
         const rows = state.world.rows || tiles.length;
         const cols = state.world.cols || (tiles[0] ? tiles[0].length : 0);
@@ -1133,21 +1347,69 @@
           if (!row) continue;
           for (let c = 0; c < cols; c++) {
             const t = row[c];
-            if (t === 1 || t === 2 || t === 4) {
-              ctx.fillRect(c * tileSize * sx, r * tileSize * sy, tw, th);
-            }
+            if (!t) continue;
+            if (t === 1) ctx.fillStyle = 'rgba(130, 145, 175, 0.52)';
+            else if (t === 2) ctx.fillStyle = 'rgba(182, 198, 226, 0.42)';
+            else if (t === 3) ctx.fillStyle = '#e09a3e';
+            else if (t === 4) ctx.fillStyle = '#45c4e8';
+            else if (t === 5) ctx.fillStyle = '#e03c45';
+            else if (t === 6) ctx.fillStyle = '#b89a4a';
+            else continue;
+            ctx.fillRect(c * tileSize * sx, r * tileSize * sy, tw, th);
+          }
+        }
+      } else {
+        ctx.fillStyle = 'rgba(130, 145, 175, 0.45)';
+        const plats = state.world.platforms || state.world.solids;
+        if (Array.isArray(plats)) {
+          for (let i = 0; i < plats.length; i++) {
+            const pl = plats[i];
+            ctx.fillRect(pl.x * sx, pl.y * sy, Math.max(1.5, pl.w * sx), Math.max(1.5, pl.h * sy));
           }
         }
       }
 
-      // Interactables
+      // Intact Smashable Doors (vertical tan bars)
+      const doors = state.doors || state.world.doors || [];
+      if (Array.isArray(doors) && doors.length) {
+        ctx.fillStyle = '#d4a66a';
+        for (let i = 0; i < doors.length; i++) {
+          const d = doors[i];
+          if (d.state === 'smashed' || d.state === 'open' || d.intact === false) continue;
+          ctx.fillRect(d.x * sx, d.y * sy, Math.max(1.5, (d.w || 16) * sx), Math.max(3, (d.h || 96) * sy));
+        }
+      }
+
+      // Interactables (Fountain=emerald, Reward Door=gold, Virtue=gold diamond, Biome Door=bright arch)
       const inters = state.interactables || [];
       for (let i = 0; i < inters.length; i++) {
         const it = inters[i];
         if (it.used) continue;
         const k = it.kind || it.type || '';
-        ctx.fillStyle = (k === 'biome_exit' || k === 'exit_gate' || k === 'citadel_gate') ? '#f3d48c' : '#5bd4ff';
-        ctx.fillRect(it.x * sx - 1.5, it.y * sy - 2, 3, 3);
+        const ix = it.x * sx;
+        const iy = it.y * sy;
+        if (k === 'healing_fountain') {
+          ctx.fillStyle = '#2ec27e';
+          ctx.fillRect(ix - 2, iy - 2.5, 4, 4);
+        } else if (k === 'reward_door') {
+          ctx.fillStyle = '#f5c84c';
+          ctx.fillRect(ix - 1.5, iy - 3.5, 3, 5);
+        } else if (k === 'virtue_pick' || k === 'virtue') {
+          ctx.fillStyle = '#ffd966';
+          ctx.beginPath();
+          ctx.moveTo(ix, iy - 3);
+          ctx.lineTo(ix + 2.5, iy);
+          ctx.lineTo(ix, iy + 3);
+          ctx.lineTo(ix - 2.5, iy);
+          ctx.closePath();
+          ctx.fill();
+        } else if (k === 'biome_door' || k === 'biome_exit' || k === 'exit_gate' || k === 'citadel_gate') {
+          ctx.fillStyle = '#ffe58f';
+          ctx.fillRect(ix - 2, iy - 4, 4, 5.5);
+        } else {
+          ctx.fillStyle = '#5bd4ff';
+          ctx.fillRect(ix - 1.5, iy - 2, 3, 3);
+        }
       }
 
       // Enemies
@@ -1167,21 +1429,238 @@
     }
 
     // ------------------------------------------------------------------------
+    // Non-Blocking Floating Gear Compare Card (#dc-compare-tray)
+    // ------------------------------------------------------------------------
+    _buildCompactItemCardHTML(item, roleCls, virtues, deltaBaseDps, isSkill) {
+      if (!item) {
+        return `
+          <div class="cmp-card ${roleCls}">
+            <div class="cmp-top">
+              <span class="cmp-ico">${iconSvg('act_swap')}</span>
+              <div class="cmp-meta">
+                <div class="cmp-name">EMPTY</div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      const vs = Array.isArray(item.virtues) ? item.virtues : [];
+      let vStyle = '';
+      let vCls = '';
+      if (vs.length >= 2 && VIRTUE_HEX[vs[0]] && VIRTUE_HEX[vs[1]]) {
+        vStyle = `--v1:${VIRTUE_HEX[vs[0]]};--v2:${VIRTUE_HEX[vs[1]]};`;
+        vCls = 'v-dual';
+      } else if (vs[0] && VIRTUE_HEX[vs[0]]) {
+        vStyle = `--v1:${VIRTUE_HEX[vs[0]]};`;
+      }
+
+      const tier = item.level > 1 ? toRoman(item.level) : 'I';
+      let statHtml = '';
+      if (isSkill) {
+        const cd = (item.cooldown || 6).toFixed(1).replace(/\.0$/, '');
+        statHtml = `${iconSvg('stat_cd')}<span>${cd}s</span>`;
+        if (item.baseDamage > 0) {
+          statHtml += `${iconSvg('stat_dps')}<span>${Math.round(item.baseDamage * (1 + ((item.level || 1) - 1) * 0.22))}</span>`;
+        }
+      } else {
+        const dps = calcItemDps(item, virtues);
+        let deltaHtml = '';
+        if (typeof deltaBaseDps === 'number' && deltaBaseDps > 0) {
+          const diff = dps - deltaBaseDps;
+          if (diff > 0) deltaHtml = `<span class="cmp-delta-up">&#9650;+${diff}</span>`;
+          else if (diff < 0) deltaHtml = `<span class="cmp-delta-dn">&#9660;${diff}</span>`;
+        }
+        statHtml = `${iconSvg('stat_dps')}<span>${dps}</span>${deltaHtml}`;
+      }
+
+      const crit = iconCritPill(item);
+      const st = iconStatusBadge(item.status);
+      const affixes = Array.isArray(item.affixes) ? item.affixes.slice(0, 3).map(iconAffixChip).join('') : '';
+
+      return `
+        <div class="cmp-card ${roleCls} ${vCls}" style="${vStyle}">
+          <div class="cmp-top">
+            <span class="cmp-ico">${iconSvg(item.id)}</span>
+            <div class="cmp-meta">
+              <div class="cmp-title-row">
+                <span class="cmp-name">${shortLabel(item.name || item.id)}</span>
+                <span class="cmp-tier">${tier}</span>
+              </div>
+              <div class="cmp-stat-row">${statHtml}</div>
+            </div>
+          </div>
+          ${(crit || st || affixes) ? `<div class="dc-pill-row">${crit}${st}${affixes}</div>` : ''}
+        </div>
+      `;
+    }
+
+    _resolveCompareChoice(payload, choice) {
+      const eng = this.engine;
+      if (eng) {
+        if (typeof eng.resolveFloorPickup === 'function') {
+          eng.resolveFloorPickup(payload.id || payload.interactableId, choice);
+        } else if (typeof eng.applyModalChoice === 'function') {
+          eng.applyModalChoice('relic_pickup', Object.assign({ interactableId: payload.id || payload.interactableId }, choice));
+        }
+      }
+      this.sound.play(choice.action === 'salvage' ? 'gold_collect' : 'recruit');
+      this._hideCompareTray();
+      this.saveAll();
+    }
+
+    _showCompareTray(payload) {
+      const tray = this.dom.dcCompareTray;
+      if (!tray || !payload || !payload.offer) return;
+      const offer = payload.offer;
+      const item = offer.item || offer;
+      const slot = offer.slot || 'primary';
+      const cost = payload.cost || 0;
+      const state = this.engine ? this.engine.getState() : null;
+      const p = (state && state.player) || {};
+      const virtues = payload.virtues || p.virtues || { temper: 1, acuity: 1, bastion: 1 };
+      const gold = payload.gold != null ? payload.gold : (p.gold || 0);
+      const skills = payload.skills || (Array.isArray(p.skills) ? p.skills : [null, null]);
+      const isSkill = slot === 'skill' || slot === 'skill1' || slot === 'skill2';
+
+      let current = payload.current;
+      if (current === undefined) {
+        if (slot === 'primary') current = p.primary || (p.loadout && p.loadout.primary);
+        else if (slot === 'secondary') current = p.secondary || (p.loadout && p.loadout.secondary);
+        else current = skills[0] || null;
+      }
+
+      const key = `${payload.id || ''}:${item.id}:${item.level || 1}:${cost}:${gold}:${current ? current.id : 'none'}`;
+      if (this.compareKey === key && !tray.classList.contains('hidden')) return;
+      this.compareKey = key;
+
+      const curDps = (!isSkill && current) ? calcItemDps(current, virtues) : 0;
+      const salvageGold = payload.salvageGold || (25 + ((item.level || 1) * 15));
+      const canAfford = cost <= 0 || gold >= cost;
+
+      tray.innerHTML = `
+        <div class="cmp-grid">
+          ${this._buildCompactItemCardHTML(current, 'is-current', virtues, null, isSkill)}
+          ${this._buildCompactItemCardHTML(item, 'is-ground', virtues, curDps, isSkill)}
+        </div>
+        <div class="cmp-actions" id="cmp-actions-row"></div>
+      `;
+
+      const actRow = tray.querySelector('#cmp-actions-row');
+      if (isSkill) {
+        [0, 1].forEach((idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `cmp-btn ${idx === 0 ? 'cmp-btn-primary' : ''}`;
+          btn.disabled = !canAfford;
+          const existing = skills[idx];
+          const existingMini = existing ? iconSvg(existing.id) : '';
+          btn.innerHTML = cost > 0
+            ? `${iconSvg('stat_gold')}<span>${cost}</span><span>&rarr; ${idx === 0 ? 'I' : 'II'}</span>`
+            : `${iconSvg('act_swap')}<span>${idx === 0 ? 'I' : 'II'}</span>${existingMini}`;
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._resolveCompareChoice(payload, { action: 'equip', skillSlot: idx, targetSlot: idx === 0 ? 'skill1' : 'skill2', offer });
+          });
+          actRow.appendChild(btn);
+        });
+      } else {
+        const eqBtn = document.createElement('button');
+        eqBtn.type = 'button';
+        eqBtn.className = 'cmp-btn cmp-btn-primary';
+        eqBtn.disabled = !canAfford;
+        eqBtn.innerHTML = cost > 0
+          ? `${iconSvg('stat_gold')}<span>${cost}</span>`
+          : `${iconSvg('act_swap')}<span>SWAP</span>`;
+        eqBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._resolveCompareChoice(payload, { action: 'equip', targetSlot: slot, offer });
+        });
+        actRow.appendChild(eqBtn);
+      }
+
+      if (cost <= 0) {
+        const salBtn = document.createElement('button');
+        salBtn.type = 'button';
+        salBtn.className = 'cmp-btn cmp-btn-salvage';
+        salBtn.innerHTML = `${iconSvg('act_salvage')}<span>+${salvageGold}</span>`;
+        salBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._resolveCompareChoice(payload, { action: 'salvage', offer });
+        });
+        actRow.appendChild(salBtn);
+      }
+
+      tray.classList.remove('hidden');
+    }
+
+    _hideCompareTray() {
+      this.compareKey = '';
+      if (this.dom.dcCompareTray) {
+        this.dom.dcCompareTray.classList.add('hidden');
+      }
+    }
+
+    _showLoreWhisper(payload) {
+      const el = this.dom.dcLoreWhisper;
+      if (!el || !payload) return;
+      const tid = payload.id || payload.tabletId || (payload.tablet && payload.tablet.id);
+      if (tid && !this.meta.discoveredLore.includes(tid)) {
+        this.meta.discoveredLore.push(tid);
+        this.saveMeta();
+      }
+      const title = payload.title || (payload.tablet && payload.tablet.title) || 'TABLET';
+      const lines = Array.isArray(payload.lines)
+        ? payload.lines.join(' ')
+        : (payload.text || (payload.tablet && Array.isArray(payload.tablet.lines) ? payload.tablet.lines.join(' ') : ''));
+      const totalLore = (window.REV.DATA && window.REV.DATA.LORE_TABLETS) ? window.REV.DATA.LORE_TABLETS.length : 12;
+      const count = payload.discoveredCount || this.meta.discoveredLore.length;
+
+      el.innerHTML = `
+        <div class="whisper-head">${iconSvg('st_lore_tablet')}<span>${title} &middot; ${count}/${totalLore}</span></div>
+        ${lines ? `<div class="whisper-line">${lines}</div>` : ''}
+      `;
+      el.classList.remove('hidden');
+      if (this.whisperTimer) clearTimeout(this.whisperTimer);
+      this.whisperTimer = setTimeout(() => {
+        el.classList.add('hidden');
+      }, 4500);
+    }
+
+    // ------------------------------------------------------------------------
     // Engine -> UI Event Handler
     // ------------------------------------------------------------------------
     onUIEvent(type, payload) {
       switch (type) {
-        case 'interact_prompt':
+        case 'interact_prompt': {
           this.interactPrompt = payload || null;
-          if (payload && payload.label) {
-            this.dom.hudInteractBanner.classList.remove('hidden');
-            this.dom.hudInteractText.textContent = payload.label;
+          if (payload && (payload.label || payload.offer)) {
+            const icId = interactIconForKind(payload.kind);
+            if (this.dom.tbtnInteractIcon && this.dom.tbtnInteract.dataset.iconId !== icId) {
+              this.dom.tbtnInteract.dataset.iconId = icId;
+              this.dom.tbtnInteractIcon.innerHTML = iconSvg(icId, 'dc-icon');
+            }
             this.dom.tbtnInteract.classList.remove('hidden');
             this.dom.tbtnInteractSub.textContent = payload.shortLabel || 'USE';
+
+            if (payload.kind === 'relic_pickup' && payload.offer) {
+              this.dom.hudInteractBanner.classList.add('hidden');
+              this._showCompareTray(payload);
+            } else {
+              this._hideCompareTray();
+              this.dom.hudInteractBanner.classList.remove('hidden');
+              if (this.dom.hudInteractIcon) this.dom.hudInteractIcon.innerHTML = iconSvg(icId);
+              this.dom.hudInteractText.textContent = payload.label || 'INTERACT';
+            }
           } else {
+            this._hideCompareTray();
             this.dom.hudInteractBanner.classList.add('hidden');
             this.dom.tbtnInteract.classList.add('hidden');
           }
+          break;
+        }
+
+        case 'lore_whisper':
+          this._showLoreWhisper(payload);
           break;
 
         case 'toast':
@@ -1193,6 +1672,7 @@
 
         case 'open_modal':
           if (payload && payload.type) {
+            this._hideCompareTray();
             this.openModal(payload.type, payload);
           }
           break;
@@ -1205,6 +1685,7 @@
           break;
 
         case 'run_end':
+          this._hideCompareTray();
           this.savedRun = null;
           storageRemove(STORAGE_RUN_KEY);
           if (payload && payload.meta) this.meta = mergeMetaSave(payload.meta);
@@ -1213,6 +1694,7 @@
           break;
 
         case 'victory':
+          this._hideCompareTray();
           this.savedRun = null;
           storageRemove(STORAGE_RUN_KEY);
           if (payload && payload.meta) this.meta = mergeMetaSave(payload.meta);
@@ -1251,6 +1733,7 @@
     openModal(type, payload) {
       this._stopSwordPreview();
       this.activeModal = { type, payload: payload || {} };
+      this.dom.modalBox.className = 'modal-box';
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
       this.dom.modalBackdrop.classList.remove('hidden');
@@ -1294,10 +1777,9 @@
           this._renderSummaryModal(type, payload);
           break;
         default:
-          this.dom.modalTitle.textContent = 'Citadel Notice';
+          this.dom.modalTitle.textContent = 'CITADEL';
           this.dom.modalSubtitle.textContent = '';
-          this.dom.modalBody.innerHTML = '<p class="card-desc">No action available.</p>';
-          this._addFooterBtn('Close', 'btn-gold', () => this.closeModal());
+          this._addFooterBtn('CLOSE', 'btn-gold', () => this.closeModal());
       }
     }
 
@@ -1326,17 +1808,63 @@
       }
     }
 
-    _addFooterBtn(label, cls, onClick) {
+    _addFooterBtn(label, cls, onClick, isHtml) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `btn-forge btn-sm ${cls || ''}`;
-      btn.textContent = label;
+      btn.className = `btn-forge btn-sm btn-inline ${cls || ''}`;
+      if (isHtml) btn.innerHTML = label;
+      else btn.textContent = label;
       btn.addEventListener('click', onClick);
       this.dom.modalFooter.appendChild(btn);
       return btn;
     }
 
-    // 1. Modular Sword Forge Modal
+    _buildSnapshotHTML(state) {
+      const p = (state && state.player) || {};
+      const loadout = p.loadout || {};
+      const gear = [
+        p.primary || loadout.primary,
+        p.secondary || loadout.secondary,
+        (Array.isArray(p.skills) ? p.skills[0] : null) || loadout.skill1,
+        (Array.isArray(p.skills) ? p.skills[1] : null) || loadout.skill2
+      ];
+      const v = p.virtues || { temper: 1, acuity: 1, bastion: 1 };
+      const oaths = Array.isArray(p.oathPerks) ? p.oathPerks : [];
+      const perksMap = (window.REV.DATA && window.REV.DATA.PERKS_BY_ID) || {};
+
+      const gearHtml = gear.map((it) => {
+        if (!it) return '<span class="snap-tile is-empty"></span>';
+        const vs = Array.isArray(it.virtues) ? it.virtues : [];
+        let style = '';
+        let cls = '';
+        if (vs.length >= 2 && VIRTUE_HEX[vs[0]] && VIRTUE_HEX[vs[1]]) {
+          style = `--v1:${VIRTUE_HEX[vs[0]]};--v2:${VIRTUE_HEX[vs[1]]};`;
+          cls = 'v-dual';
+        } else if (vs[0] && VIRTUE_HEX[vs[0]]) {
+          style = `--v1:${VIRTUE_HEX[vs[0]]};`;
+        }
+        return `<span class="snap-tile ${cls}" style="${style}" title="${it.name || it.id}">${iconSvg(it.id)}</span>`;
+      }).join('');
+
+      const oathHtml = oaths.map((id) => {
+        const pk = perksMap[id];
+        return `<span class="oath-badge ${pk ? 'v-' + pk.virtue : ''}" title="${pk ? pk.name : id}">${iconSvg(id)}</span>`;
+      }).join('');
+
+      return `
+        <div class="pause-snapshot">
+          <div class="snap-gear-row">${gearHtml}</div>
+          <div class="virtue-row">
+            <span class="virtue-stat v-temper"><i class="v-gem"></i><span>${v.temper || 1}</span></span>
+            <span class="virtue-stat v-acuity"><i class="v-gem"></i><span>${v.acuity || 1}</span></span>
+            <span class="virtue-stat v-bastion"><i class="v-gem"></i><span>${v.bastion || 1}</span></span>
+          </div>
+          ${oathHtml ? `<div class="oath-pips">${oathHtml}</div>` : ''}
+        </div>
+      `;
+    }
+
+    // 1. Modular Sword Forge Modal (Animated Preview + 5 Icon Tabs + Visual Swatch Tiles)
     _renderForgeModal() {
       this._stopSwordPreview();
       this.dom.modalBody.innerHTML = '';
@@ -1345,22 +1873,22 @@
       const D = window.REV.DATA || {};
       const C = D.COSMETICS || {};
       const tabs = [
-        { key: 'blades', equipKey: 'blade', label: 'Blade Profile' },
-        { key: 'guards', equipKey: 'guard', label: 'Crossguard' },
-        { key: 'metals', equipKey: 'metal', label: 'Metal & Patina' },
-        { key: 'ribbons', equipKey: 'ribbon', label: 'Pommel Ribbon' },
-        { key: 'trails', equipKey: 'trail', label: 'Slash Trail' }
+        { key: 'blades', equipKey: 'blade', icon: 'cos_blade', label: 'BLADE' },
+        { key: 'guards', equipKey: 'guard', icon: 'cos_guard', label: 'GUARD' },
+        { key: 'metals', equipKey: 'metal', icon: 'cos_metal', label: 'METAL' },
+        { key: 'ribbons', equipKey: 'ribbon', icon: 'cos_ribbon', label: 'RIBBON' },
+        { key: 'trails', equipKey: 'trail', icon: 'cos_trail', label: 'TRAIL' }
       ];
 
-      this.dom.modalTitle.textContent = 'The Forge of Reverence';
-      this.dom.modalSubtitle.textContent = `Banked Ember Shards: ${this.meta.emberShards} • 100% Cosmetic`;
+      this.dom.modalTitle.textContent = 'SWORD FORGE';
+      this.dom.modalSubtitle.innerHTML = `<span class="title-stat-chip">${iconSvg('stat_shard')}<span>${this.meta.emberShards}</span></span>`;
 
       const previewWrap = document.createElement('div');
       previewWrap.className = 'forge-preview-wrap';
       const pCanvas = document.createElement('canvas');
       pCanvas.id = 'sword-preview-canvas';
       pCanvas.width = 340;
-      pCanvas.height = 150;
+      pCanvas.height = 140;
       previewWrap.appendChild(pCanvas);
       this.dom.modalBody.appendChild(previewWrap);
 
@@ -1369,8 +1897,8 @@
       tabs.forEach((t) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `tab-btn ${this.swordPreviewTab === t.key ? 'active' : ''}`;
-        b.textContent = t.label;
+        b.className = `tab-btn btn-inline ${this.swordPreviewTab === t.key ? 'active' : ''}`;
+        b.innerHTML = `${iconSvg(t.icon)}<span>${t.label}</span>`;
         b.addEventListener('click', () => {
           this.sound.play('ui_tap');
           this.swordPreviewTab = t.key;
@@ -1386,30 +1914,46 @@
       const equippedId = this.meta.equippedCosmetics[activeTab.equipKey];
 
       const grid = document.createElement('div');
-      grid.className = 'card-grid';
+      grid.className = 'dc-icon-grid';
 
       items.forEach((item) => {
         const isUnlocked = unlocked.includes(item.id) || !item.unlockCost;
         const isEquipped = equippedId === item.id;
-        const card = document.createElement('div');
-        card.className = `forge-card ${isEquipped ? 'equipped' : ''}`;
+        const canBuy = isUnlocked || this.meta.emberShards >= item.unlockCost;
 
-        const title = document.createElement('div');
-        title.className = 'card-title';
-        title.textContent = item.name;
-        card.appendChild(title);
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `dc-tile is-clickable ${isEquipped ? 'equipped' : ''} ${!canBuy ? 'is-disabled' : ''}`;
+        tile.disabled = isEquipped || !canBuy;
 
-        const stat = document.createElement('div');
-        stat.className = 'card-stat';
-        stat.textContent = isEquipped ? 'EQUIPPED' : isUnlocked ? 'Unlocked' : `Cost: ${item.unlockCost} Ember Shards`;
-        card.appendChild(stat);
+        // Visual swatch / silhouette preview
+        const col = item.colors || {};
+        let swatchStyle = 'background:#141a28;';
+        let swatchInner = iconSvg(activeTab.icon);
+        if (activeTab.key === 'metals') {
+          swatchStyle = `background:linear-gradient(135deg, ${col.light || '#eef'} 0%, ${col.base || '#89a'} 52%, ${col.dark || '#234'} 100%);`;
+          swatchInner = col.vein ? `<span style="width:100%;height:3px;background:${col.vein};transform:rotate(-35deg);"></span>` : '';
+        } else if (activeTab.key === 'ribbons') {
+          swatchStyle = `background:linear-gradient(135deg, ${col.tip || '#fff'} 0%, ${col.primary || '#c34'} 55%, ${col.secondary || '#512'} 100%);color:#fff;`;
+        } else if (activeTab.key === 'trails') {
+          swatchStyle = `background:radial-gradient(circle, ${col.inner || '#fff'} 10%, ${col.outer || '#6cf'} 65%, #0c1018 100%);color:${col.inner || '#fff'};`;
+        } else {
+          swatchStyle = `background:#111622;color:${col.edge || col.accent || col.primary || '#edf3ff'};`;
+        }
 
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `btn-forge btn-sm ${isEquipped ? 'btn-ghost' : isUnlocked ? 'btn-primary' : 'btn-gold'}`;
-        btn.textContent = isEquipped ? 'Equipped' : isUnlocked ? 'Equip' : `Forge (${item.unlockCost})`;
-        btn.disabled = isEquipped || (!isUnlocked && this.meta.emberShards < item.unlockCost);
-        btn.addEventListener('click', () => {
+        const badgeHtml = isEquipped
+          ? `<span class="dc-micro-pill">${iconSvg('act_check')}<span>ON</span></span>`
+          : isUnlocked
+            ? `<span class="dc-micro-pill">${iconSvg('act_swap')}<span>EQUIP</span></span>`
+            : `<span class="dc-micro-pill">${iconSvg('stat_shard')}<span>${item.unlockCost}</span></span>`;
+
+        tile.innerHTML = `
+          <span class="cos-swatch" style="${swatchStyle}">${swatchInner}</span>
+          <span class="dc-tile-name">${shortLabel(item.name)}</span>
+          ${badgeHtml}
+        `;
+
+        tile.addEventListener('click', () => {
           if (!isUnlocked) {
             if (this.meta.emberShards < item.unlockCost) return;
             this.meta.emberShards -= item.unlockCost;
@@ -1424,14 +1968,12 @@
           this._commitChoice('forge', { cosmetics: Object.assign({}, this.meta.equippedCosmetics), meta: this._toEngineMeta() }, false);
           this._renderForgeModal();
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        grid.appendChild(tile);
       });
 
       this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Done', 'btn-gold', () => this.closeModal());
+      this._addFooterBtn(`${iconSvg('act_check')}<span>DONE</span>`, 'btn-gold', () => this.closeModal(), true);
 
-      // Start live animated sword preview
       this._startSwordPreview(pCanvas);
     }
 
@@ -1458,57 +2000,54 @@
       }
     }
 
-    // 2. Virtue Pedestal Modal
+    // 2. Virtue Scroll Picker (3 Tall Tap-Anywhere Vertical Cards + 1/2/3 Hotkeys — ZERO PROSE)
     _renderVirtueModal(payload) {
+      this.dom.modalBox.classList.add('modal-virtue');
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
 
       const state = this.engine ? this.engine.getState() : null;
       const v = (state && state.player && state.player.virtues) || (payload && payload.virtues) || { temper: 1, acuity: 1, bastion: 1 };
-      const maxHp = (state && state.player && state.player.maxHp) || (payload && payload.maxHp) || 100;
+      const vHp = (window.REV.DATA && window.REV.DATA.VIRTUE_HP) || { temper: 20, acuity: 14, bastion: 34 };
 
-      this.dom.modalTitle.textContent = 'Virtue Pedestal';
-      this.dom.modalSubtitle.textContent = 'Inscribe a Virtue to gain +15% compounding damage & Integrity.';
+      this.dom.modalTitle.textContent = 'VIRTUE SCROLL';
+      this.dom.modalSubtitle.textContent = '';
 
       const defs = [
-        { key: 'temper', name: 'Temper', color: 'card-temper', hpGain: 28, desc: 'Relentless offense, fast melee combos, Cinder & Fracture scaling.' },
-        { key: 'acuity', name: 'Acuity', color: 'card-acuity', hpGain: 22, desc: 'Ranged relics, deployable constructs, Voltaic lightning & mobility.' },
-        { key: 'bastion', name: 'Bastion', color: 'card-bastion', hpGain: 45, desc: 'Heavy impacts, shields, parries, Quench shatter & high Integrity.' }
+        { key: 'temper', name: 'TEMPER', cls: 'virtue-card-temper', hpGain: vHp.temper != null ? vHp.temper : 20, keyNum: '1' },
+        { key: 'acuity', name: 'ACUITY', cls: 'virtue-card-acuity', hpGain: vHp.acuity != null ? vHp.acuity : 14, keyNum: '2' },
+        { key: 'bastion', name: 'BASTION', cls: 'virtue-card-bastion', hpGain: vHp.bastion != null ? vHp.bastion : 34, keyNum: '3' }
       ];
 
       const grid = document.createElement('div');
-      grid.className = 'card-grid';
+      grid.className = 'virtue-grid';
 
       defs.forEach((d) => {
         const cur = v[d.key] || 1;
-        const curMult = Math.round(Math.pow(1.15, cur - 1) * 100);
-        const nextMult = Math.round(Math.pow(1.15, cur) * 100);
-
-        const card = document.createElement('div');
-        card.className = `forge-card ${d.color}`;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `virtue-card ${d.cls}`;
         card.innerHTML = `
-          <div class="card-title">${d.name} (${cur} &rarr; ${cur + 1})</div>
-          <div class="card-stat">Damage Scaling: ${curMult}% &rarr; ${nextMult}%</div>
-          <div class="card-stat">Max Integrity: ${Math.ceil(maxHp)} &rarr; ${Math.ceil(maxHp + d.hpGain)}</div>
-          <div class="card-desc">${d.desc}</div>
+          <span class="virtue-hotkey">${d.keyNum}</span>
+          <span class="virtue-emblem">${iconSvg(d.key)}</span>
+          <span class="virtue-label">${d.name}</span>
+          <span class="virtue-lvl">${cur} &rarr; ${cur + 1}</span>
+          <div class="virtue-pills">
+            <span class="dc-micro-pill">${iconSvg('stat_dps')}<span>+15%</span></span>
+            <span class="dc-micro-pill">${iconSvg('stat_hp')}<span>+${d.hpGain}</span></span>
+          </div>
         `;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn-forge btn-gold btn-sm';
-        btn.textContent = `Inscribe ${d.name}`;
-        btn.addEventListener('click', () => {
+        card.addEventListener('click', () => {
           this.sound.play('virtue');
           this._commitChoice('virtue_pick', { virtue: d.key, interactableId: payload && payload.interactableId });
         });
-        card.appendChild(btn);
         grid.appendChild(card);
       });
 
       this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Leave for Now', 'btn-ghost', () => this.closeModal());
     }
 
-    // 3. Relic / Stance Recruitment Comparison Modal
+    // 3. Relic / Stance Icon-First Fallback Modal (used only if open_modal('relic_pickup') is explicitly emitted)
     _renderRelicModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -1521,7 +2060,9 @@
 
       const state = this.engine ? this.engine.getState() : null;
       const p = (state && state.player) || {};
+      const virtues = p.virtues || { temper: 1, acuity: 1, bastion: 1 };
       const gold = (payload && payload.gold != null) ? payload.gold : (p.gold || 0);
+      const isSkill = slot === 'skill' || slot === 'skill1' || slot === 'skill2';
 
       let current = payload && payload.current;
       if (current === undefined) {
@@ -1529,78 +2070,66 @@
         else if (slot === 'secondary') current = p.secondary || (p.loadout && p.loadout.secondary);
         else current = (Array.isArray(p.skills) ? p.skills[0] : null) || (p.loadout && p.loadout.skill1);
       }
-      const isSkill = slot === 'skill' || slot === 'skill1' || slot === 'skill2';
 
-      const slotNames = { primary: 'Primary Sword Stance', secondary: 'Secondary Relic', skill: 'Recruited Skill', skill1: 'Skill I', skill2: 'Skill II' };
-      this.dom.modalTitle.textContent = slot === 'primary' ? 'Tempered Stance' : 'Recruit Sworn Relic';
-      this.dom.modalSubtitle.textContent = cost > 0
-        ? `${slotNames[slot] || slot} • Oath Shrine Cost: ${cost} Gilded Marks (You have ${gold}G)`
-        : `${slotNames[slot] || slot} • Side-by-Side Comparison`;
+      this.dom.modalTitle.textContent = slot === 'primary' ? 'STANCE' : 'RELIC';
+      this.dom.modalSubtitle.innerHTML = cost > 0
+        ? `<span class="title-stat-chip">${iconSvg('stat_gold')}<span>${cost} / ${gold}</span></span>`
+        : '';
 
-      const renderCard = (heading, obj, isNew) => {
-        const card = document.createElement('div');
-        card.className = `forge-card ${isNew ? 'selected' : ''}`;
-        if (!obj) {
-          card.innerHTML = `<div class="card-title">${heading}: Empty</div><div class="card-desc">No relic currently assigned to this slot.</div>`;
-          return card;
-        }
-        const virtues = Array.isArray(obj.virtues) ? obj.virtues.map(x => x.toUpperCase()).join(' / ') : '';
-        const affixes = Array.isArray(obj.affixes) ? obj.affixes : [];
-        const affixHtml = affixes.length
-          ? `<ul class="affix-list">${affixes.map(a => `<li>${a.text || a}</li>`).join('')}</ul>`
-          : '';
-        card.innerHTML = `
-          <div class="card-stat">${heading} ${obj.level ? `• Mk.${obj.level}` : ''}</div>
-          <div class="card-title">${obj.name || obj.id}</div>
-          <div class="card-stat">Base Damage: ${obj.baseDamage || 0} ${virtues ? `• ${virtues}` : ''}</div>
-          ${obj.critDesc ? `<div class="card-desc"><strong>Crit:</strong> ${obj.critDesc}</div>` : ''}
-          ${obj.desc ? `<div class="card-desc">${obj.desc}</div>` : ''}
-          ${affixHtml}
-          ${obj.inscription ? `<div class="inscription-quote">"${obj.inscription}"</div>` : ''}
-        `;
-        return card;
-      };
-
-      const grid = document.createElement('div');
-      grid.className = 'card-grid-2';
-      grid.appendChild(renderCard('CURRENTLY EQUIPPED', current, false));
-      grid.appendChild(renderCard('FOUND', item, true));
-      this.dom.modalBody.appendChild(grid);
+      const curDps = (!isSkill && current) ? calcItemDps(current, virtues) : 0;
+      const wrap = document.createElement('div');
+      wrap.className = 'cmp-grid';
+      wrap.innerHTML =
+        this._buildCompactItemCardHTML(current, 'is-current', virtues, null, isSkill) +
+        this._buildCompactItemCardHTML(item, 'is-ground', virtues, curDps, isSkill);
+      this.dom.modalBody.appendChild(wrap);
 
       if (isSkill) {
-        const b1 = this._addFooterBtn(cost > 0 ? `Equip Skill I (${cost}G)` : 'Equip Skill I', 'btn-gold', () => {
-          this.sound.play('recruit');
-          this._commitChoice('relic_pickup', { action: 'equip', skillSlot: 0, targetSlot: 'skill1', offer, interactableId: payload && payload.interactableId });
-        });
-        const b2 = this._addFooterBtn(cost > 0 ? `Equip Skill II (${cost}G)` : 'Equip Skill II', 'btn-primary', () => {
-          this.sound.play('recruit');
-          this._commitChoice('relic_pickup', { action: 'equip', skillSlot: 1, targetSlot: 'skill2', offer, interactableId: payload && payload.interactableId });
-        });
+        const b1 = this._addFooterBtn(
+          cost > 0 ? `${iconSvg('stat_gold')}<span>${cost} &rarr; I</span>` : `${iconSvg('act_swap')}<span>SLOT I</span>`,
+          'btn-gold',
+          () => {
+            this.sound.play('recruit');
+            this._commitChoice('relic_pickup', { action: 'equip', skillSlot: 0, targetSlot: 'skill1', offer, interactableId: payload && payload.interactableId });
+          },
+          true
+        );
+        const b2 = this._addFooterBtn(
+          cost > 0 ? `${iconSvg('stat_gold')}<span>${cost} &rarr; II</span>` : `${iconSvg('act_swap')}<span>SLOT II</span>`,
+          'btn-primary',
+          () => {
+            this.sound.play('recruit');
+            this._commitChoice('relic_pickup', { action: 'equip', skillSlot: 1, targetSlot: 'skill2', offer, interactableId: payload && payload.interactableId });
+          },
+          true
+        );
         if (cost > 0 && gold < cost) {
           b1.disabled = true;
           b2.disabled = true;
         }
       } else {
         const eqBtn = this._addFooterBtn(
-          cost > 0 ? `Recruit & Equip (${cost}G)` : (slot === 'primary' ? 'Adopt Stance' : 'Recruit & Equip'),
+          cost > 0 ? `${iconSvg('stat_gold')}<span>${cost}</span>` : `${iconSvg('act_swap')}<span>SWAP</span>`,
           'btn-gold',
           () => {
             this.sound.play('recruit');
             this._commitChoice('relic_pickup', { action: 'equip', targetSlot: slot, offer, interactableId: payload && payload.interactableId });
-          }
+          },
+          true
         );
         if (cost > 0 && gold < cost) eqBtn.disabled = true;
       }
 
       if (cost <= 0) {
-        this._addFooterBtn(`Salvage (+${salvageGold}G)`, 'btn-ghost', () => {
+        this._addFooterBtn(`${iconSvg('act_salvage')}<span>+${salvageGold}</span>`, 'btn-ghost', () => {
+          this.sound.play('gold_collect');
           this._commitChoice('relic_pickup', { action: 'salvage', offer, interactableId: payload && payload.interactableId });
-        });
+        }, true);
       }
-      this._addFooterBtn('Leave', 'btn-ghost', () => this.closeModal());
+      this._addFooterBtn('LEAVE', 'btn-ghost', () => this.closeModal());
     }
 
-    // 4. Grand Forge Modal (Permanent Ember Shard Upgrades & Arsenal Unlocks)
+    // 4. Grand Forge Modal (Icon Tabs: UPGRADES & BLUEPRINTS — ZERO PROSE)
     _renderGrandForgeModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -1611,7 +2140,7 @@
       const totalShards = this.meta.emberShards + carried;
 
       this.dom.modalTitle.textContent = 'GRAND FORGE';
-      this.dom.modalSubtitle.textContent = `${totalShards} SHARDS`;
+      this.dom.modalSubtitle.innerHTML = `<span class="title-stat-chip">${iconSvg('stat_shard')}<span>${totalShards}</span></span>`;
 
       const spendShards = (cost) => {
         if (totalShards < cost) return { ok: false, spentRun: 0 };
@@ -1626,14 +2155,14 @@
         return { ok: true, spentRun };
       };
 
-      // Sleek 1-line Bank button (no paragraph!)
+      // 1-tap Bank button if carried shards remain unstreamed
       if (carried > 0) {
         const bankBtn = document.createElement('button');
         bankBtn.type = 'button';
-        bankBtn.className = 'btn-forge btn-gold btn-sm';
+        bankBtn.className = 'btn-forge btn-gold btn-sm btn-inline';
         bankBtn.style.width = '100%';
         bankBtn.style.marginBottom = '10px';
-        bankBtn.textContent = `BANK +${carried} SHARDS`;
+        bankBtn.innerHTML = `${iconSvg('act_bank')}<span>+${carried}</span>${iconSvg('stat_shard')}`;
         bankBtn.addEventListener('click', () => {
           const toBank = state.player.emberShards;
           this.meta.emberShards += toBank;
@@ -1644,83 +2173,125 @@
         this.dom.modalBody.appendChild(bankBtn);
       }
 
-      const grid = document.createElement('div');
-      grid.className = 'card-grid';
-
-      // Permanent Meta Upgrades — crisp Rank Pips + 1-line stat
-      (D.META_UPGRADES || []).forEach((up) => {
-        const lvl = this.meta.metaUpgrades[up.id] || 0;
-        const maxed = lvl >= up.maxLevel;
-        const cost = maxed ? 0 : up.costs[lvl];
-        const pips = Array.from({ length: up.maxLevel }, (_, i) =>
-          `<span class="rank-pip ${i < lvl ? 'filled' : ''}"></span>`
-        ).join('');
-
-        const card = document.createElement('div');
-        card.className = `forge-card ${maxed ? 'equipped' : ''}`;
-        card.innerHTML = `
-          <div class="card-head-row">
-            <div class="card-title">${up.name}</div>
-            <div class="rank-pips">${pips}</div>
-          </div>
-        `;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `btn-forge btn-sm ${maxed ? 'btn-ghost' : 'btn-gold'}`;
-        btn.textContent = maxed ? 'MAX' : `FORGE • ${cost}`;
-        btn.disabled = maxed || totalShards < cost;
-        btn.addEventListener('click', () => {
-          const res = spendShards(cost);
-          if (!res.ok) return;
-          this.meta.metaUpgrades[up.id] = lvl + 1;
-          this.sound.play('virtue');
-          this._commitChoice('grand_forge', { action: 'upgrade', upgradeId: up.id, spentRunShards: res.spentRun, meta: this._toEngineMeta() }, false);
+      // 2 Icon Tabs: UPGRADES & BLUEPRINTS
+      const tabRow = document.createElement('div');
+      tabRow.className = 'tab-row';
+      [
+        { key: 'upgrades', icon: 'st_grand_forge', label: 'UPGRADES' },
+        { key: 'blueprints', icon: 'stat_dps', label: 'BLUEPRINTS' }
+      ].forEach((t) => {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = `tab-btn btn-inline ${this.grandForgeTab === t.key ? 'active' : ''}`;
+        tb.innerHTML = `${iconSvg(t.icon)}<span>${t.label}</span>`;
+        tb.addEventListener('click', () => {
+          this.sound.play('ui_tap');
+          this.grandForgeTab = t.key;
           this._renderGrandForgeModal(payload);
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        tabRow.appendChild(tb);
       });
+      this.dom.modalBody.appendChild(tabRow);
 
-      // Unlockable Stances / Relics / Skills — compact cards
-      const unlockGroups = [
-        { list: D.STANCES || [], unlocked: this.meta.unlockedStances, tag: 'STANCE' },
-        { list: D.SECONDARY_RELICS || [], unlocked: this.meta.unlockedRelics, tag: 'RELIC' },
-        { list: D.SKILLS || [], unlocked: this.meta.unlockedSkills, tag: 'SKILL' }
-      ];
+      const grid = document.createElement('div');
+      grid.className = 'dc-icon-grid';
 
-      unlockGroups.forEach((grp) => {
-        grp.list.forEach((it) => {
-          if (!it.unlockCost || grp.unlocked.includes(it.id)) return;
-          const v = (it.virtues && it.virtues[0]) || '';
-          const card = document.createElement('div');
-          card.className = `forge-card ${v ? 'card-' + v : ''}`;
-          card.innerHTML = `
-            <div class="card-stat">${grp.tag}</div>
-            <div class="card-title">${it.name}</div>
+      if (this.grandForgeTab === 'upgrades') {
+        const effectChip = (up, lvl) => {
+          const nextVal = up.values && up.values[Math.min(lvl, up.values.length - 1)];
+          switch (up.id) {
+            case 'flask_charges': return `${1 + lvl}&rarr;${nextVal || 4}`;
+            case 'starting_gold': return `+${nextVal || 150}G`;
+            case 'relic_quality': return `+${Math.round((nextVal || 0.15) * 100)}%`;
+            case 'virtue_start': return `+${nextVal || 1} ALL`;
+            case 'shatter_mastery': return `+${Math.round((nextVal || 0.2) * 100)}%`;
+            default: return `LV ${lvl + 1}`;
+          }
+        };
+
+        (D.META_UPGRADES || []).forEach((up) => {
+          const lvl = this.meta.metaUpgrades[up.id] || 0;
+          const maxed = lvl >= up.maxLevel;
+          const cost = maxed ? 0 : up.costs[lvl];
+          const pips = Array.from({ length: up.maxLevel }, (_, i) =>
+            `<span class="rank-pip ${i < lvl ? 'filled' : ''}"></span>`
+          ).join('');
+
+          const tile = document.createElement('div');
+          tile.className = `dc-tile ${maxed ? 'equipped' : ''}`;
+          tile.innerHTML = `
+            <span class="dc-tile-icon">${iconSvg(up.id)}</span>
+            <span class="dc-tile-name">${shortLabel(up.name)}</span>
+            <span class="dc-micro-pill">${maxed ? 'MAX' : effectChip(up, lvl)}</span>
+            <div class="rank-pips">${pips}</div>
           `;
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'btn-forge btn-primary btn-sm';
-          btn.textContent = `UNLOCK • ${it.unlockCost}`;
-          btn.disabled = totalShards < it.unlockCost;
+          btn.className = `btn-forge btn-sm btn-inline ${maxed ? 'btn-ghost' : 'btn-gold'}`;
+          btn.style.width = '100%';
+          btn.innerHTML = maxed
+            ? `${iconSvg('act_check')}<span>MAX</span>`
+            : `${iconSvg('stat_shard')}<span>${cost}</span>`;
+          btn.disabled = maxed || totalShards < cost;
           btn.addEventListener('click', () => {
-            const res = spendShards(it.unlockCost);
+            const res = spendShards(cost);
             if (!res.ok) return;
-            grp.unlocked.push(it.id);
-            this.sound.play('recruit');
-            this._commitChoice('grand_forge', { action: 'unlock', id: it.id, spentRunShards: res.spentRun, meta: this._toEngineMeta() }, false);
+            this.meta.metaUpgrades[up.id] = lvl + 1;
+            this.sound.play('virtue');
+            this._commitChoice('grand_forge', { action: 'upgrade', upgradeId: up.id, spentRunShards: res.spentRun, meta: this._toEngineMeta() }, false);
             this._renderGrandForgeModal(payload);
           });
-          card.appendChild(btn);
-          grid.appendChild(card);
+          tile.appendChild(btn);
+          grid.appendChild(tile);
         });
-      });
+      } else {
+        const unlockGroups = [
+          { list: D.STANCES || [], unlocked: this.meta.unlockedStances },
+          { list: D.SECONDARY_RELICS || [], unlocked: this.meta.unlockedRelics },
+          { list: D.SKILLS || [], unlocked: this.meta.unlockedSkills }
+        ];
+        let lockedCount = 0;
+        unlockGroups.forEach((grp) => {
+          grp.list.forEach((it) => {
+            if (!it.unlockCost || grp.unlocked.includes(it.id)) return;
+            lockedCount++;
+            const tile = document.createElement('div');
+            tile.className = 'dc-tile';
+            this._applyVirtueTint(tile, it);
+            const st = iconStatusBadge(it.status);
+            tile.innerHTML = `
+              <span class="dc-tile-icon">${iconSvg(it.id)}</span>
+              <span class="dc-tile-name">${shortLabel(it.name)}</span>
+              ${st ? `<div class="dc-pill-row">${st}</div>` : ''}
+            `;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn-forge btn-primary btn-sm btn-inline';
+            btn.style.width = '100%';
+            btn.innerHTML = `${iconSvg('stat_shard')}<span>${it.unlockCost}</span>`;
+            btn.disabled = totalShards < it.unlockCost;
+            btn.addEventListener('click', () => {
+              const res = spendShards(it.unlockCost);
+              if (!res.ok) return;
+              grp.unlocked.push(it.id);
+              this.sound.play('recruit');
+              this._commitChoice('grand_forge', { action: 'unlock', id: it.id, spentRunShards: res.spentRun, meta: this._toEngineMeta() }, false);
+              this._renderGrandForgeModal(payload);
+            });
+            tile.appendChild(btn);
+            grid.appendChild(tile);
+          });
+        });
+        if (lockedCount === 0) {
+          grid.innerHTML = `<div class="dc-tile equipped"><span class="dc-tile-icon">${iconSvg('act_check')}</span><span class="dc-tile-name">ALL UNLOCKED</span></div>`;
+        }
+      }
 
       this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Close Forge', 'btn-gold', () => this.closeModal());
+      this._addFooterBtn(`${iconSvg('act_check')}<span>DONE</span>`, 'btn-gold', () => this.closeModal(), true);
     }
 
-    // 5. Oath Stone Modal (Equip up to 3 Oath Perks)
+    // 5. Oath Stone Modal (3 Equipped Hex Slots + Virtue Filter Dots + 4-Col Perk Formula Grid)
     _renderOathStoneModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -1728,28 +2299,75 @@
       const D = window.REV.DATA || {};
       const state = this.engine ? this.engine.getState() : null;
       const equipped = (state && state.player && Array.isArray(state.player.oathPerks)) ? state.player.oathPerks.slice() : [];
+      const perksMap = D.PERKS_BY_ID || {};
 
-      this.dom.modalTitle.textContent = 'The Oath Stone';
-      this.dom.modalSubtitle.textContent = `Equipped Oath Perks: ${equipped.length} / 3`;
+      this.dom.modalTitle.textContent = 'OATH STONE';
+      this.dom.modalSubtitle.textContent = `${equipped.length} / 3`;
+
+      // Top bar: 3 equipped hex slots + Virtue color filter dots
+      const topBar = document.createElement('div');
+      topBar.className = 'oath-top-bar';
+
+      const hexBar = document.createElement('div');
+      hexBar.className = 'oath-hex-bar';
+      for (let i = 0; i < 3; i++) {
+        const pid = equipped[i];
+        const pk = pid ? perksMap[pid] : null;
+        const slotBtn = document.createElement('button');
+        slotBtn.type = 'button';
+        slotBtn.className = `oath-hex-slot ${pk ? 'filled' : ''}`;
+        if (pk && VIRTUE_HEX[pk.virtue]) {
+          slotBtn.style.setProperty('--v1', VIRTUE_HEX[pk.virtue]);
+        }
+        slotBtn.title = pk ? `${pk.name} (Tap to remove)` : 'Empty Slot';
+        slotBtn.innerHTML = pk ? iconSvg(pk.id) : '';
+        if (pk) {
+          slotBtn.addEventListener('click', () => {
+            const nextPerks = equipped.filter(id => id !== pk.id);
+            this.sound.play('ui_tap');
+            this._commitChoice('oath_stone', { perks: nextPerks }, false);
+            this._renderOathStoneModal(payload);
+          });
+        }
+        hexBar.appendChild(slotBtn);
+      }
+      topBar.appendChild(hexBar);
+
+      const filterRow = document.createElement('div');
+      filterRow.className = 'virtue-filter-row';
+      ['all', 'temper', 'acuity', 'bastion'].forEach((fk) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `vf-dot vf-dot-${fk} ${this.oathFilter === fk ? 'active' : ''}`;
+        dot.title = fk.toUpperCase();
+        dot.addEventListener('click', () => {
+          this.sound.play('ui_tap');
+          this.oathFilter = fk;
+          this._renderOathStoneModal(payload);
+        });
+        filterRow.appendChild(dot);
+      });
+      topBar.appendChild(filterRow);
+      this.dom.modalBody.appendChild(topBar);
 
       const grid = document.createElement('div');
-      grid.className = 'card-grid';
+      grid.className = 'dc-icon-grid-4';
 
       (D.OATH_PERKS || []).forEach((perk) => {
+        if (this.oathFilter !== 'all' && perk.virtue !== this.oathFilter) return;
         const isOn = equipped.includes(perk.id);
-        const card = document.createElement('div');
-        card.className = `forge-card card-${perk.virtue} ${isOn ? 'equipped' : ''}`;
-        card.innerHTML = `
-          <div class="card-stat">${(perk.virtue || '').toUpperCase()}</div>
-          <div class="card-title">${perk.name}</div>
-          <div class="card-desc">${perk.desc}</div>
+        const disabled = !isOn && equipped.length >= 3;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `dc-tile is-clickable v-${perk.virtue} ${isOn ? 'equipped' : ''} ${disabled ? 'is-disabled' : ''}`;
+        tile.style.setProperty('--v1', VIRTUE_HEX[perk.virtue] || '#edf3ff');
+        tile.disabled = disabled;
+        tile.innerHTML = `
+          <span class="dc-tile-icon">${iconSvg(perk.id)}</span>
+          <span class="dc-tile-name">${shortLabel(perk.name)}</span>
+          ${iconPerkFormula(perk.id)}
         `;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `btn-forge btn-sm ${isOn ? 'btn-danger' : 'btn-gold'}`;
-        btn.textContent = isOn ? 'Remove Oath' : 'Swear Oath';
-        btn.disabled = !isOn && equipped.length >= 3;
-        btn.addEventListener('click', () => {
+        tile.addEventListener('click', () => {
           const nextPerks = isOn
             ? equipped.filter(id => id !== perk.id)
             : equipped.concat(perk.id).slice(0, 3);
@@ -1757,15 +2375,14 @@
           this._commitChoice('oath_stone', { perks: nextPerks }, false);
           this._renderOathStoneModal(payload);
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        grid.appendChild(tile);
       });
 
       this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Done', 'btn-gold', () => this.closeModal());
+      this._addFooterBtn(`${iconSvg('act_check')}<span>DONE</span>`, 'btn-gold', () => this.closeModal(), true);
     }
 
-    // 6. Reforge Anvil Modal (Reroll Affixes with Gilded Marks)
+    // 6. Reforge Anvil Modal (2x2 Icon Grid + Affix Micro-Chips + 4S/5S Emergency Flask)
     _renderReforgeAnvilModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -1775,53 +2392,84 @@
       const loadout = p.loadout || {};
       const gold = p.gold || 0;
       const rerollCost = (payload && (payload.rerollCost || payload.cost)) || 45;
+      const sealTier = state && state.sealTier != null ? state.sealTier : this.meta.activeSealTier;
 
-      this.dom.modalTitle.textContent = 'Reforge Anvil';
-      this.dom.modalSubtitle.textContent = `Gilded Marks: ${gold} • Reroll Forge Affixes (${rerollCost}G)`;
+      this.dom.modalTitle.textContent = 'REFORGE ANVIL';
+      this.dom.modalSubtitle.innerHTML = `<span class="title-stat-chip">${iconSvg('stat_gold')}<span>${gold}</span></span>`;
 
       const slots = [
-        { key: 'primary', label: 'Primary Stance', item: p.primary || loadout.primary },
-        { key: 'secondary', label: 'Secondary Relic', item: p.secondary || loadout.secondary },
-        { key: 'skill0', label: 'Skill I', item: (Array.isArray(p.skills) ? p.skills[0] : null) || loadout.skill1 },
-        { key: 'skill1', label: 'Skill II', item: (Array.isArray(p.skills) ? p.skills[1] : null) || loadout.skill2 }
+        { key: 'primary', label: 'STANCE', item: p.primary || loadout.primary },
+        { key: 'secondary', label: 'RELIC', item: p.secondary || loadout.secondary },
+        { key: 'skill0', label: 'SKILL I', item: (Array.isArray(p.skills) ? p.skills[0] : null) || loadout.skill1 },
+        { key: 'skill1', label: 'SKILL II', item: (Array.isArray(p.skills) ? p.skills[1] : null) || loadout.skill2 }
       ];
 
       const grid = document.createElement('div');
-      grid.className = 'card-grid';
+      grid.className = 'dc-icon-grid-2';
 
       slots.forEach((s) => {
-        const card = document.createElement('div');
-        card.className = 'forge-card';
+        const tile = document.createElement('div');
+        tile.className = 'dc-tile';
         if (!s.item) {
-          card.innerHTML = `<div class="card-stat">${s.label}</div><div class="card-title">Empty</div>`;
-          grid.appendChild(card);
+          tile.classList.add('is-disabled');
+          tile.innerHTML = `<span class="dc-tile-name">${s.label}</span><span class="dc-micro-pill">EMPTY</span>`;
+          grid.appendChild(tile);
           return;
         }
+        this._applyVirtueTint(tile, s.item);
+        const tier = s.item.level > 1 ? toRoman(s.item.level) : 'I';
         const affixes = Array.isArray(s.item.affixes) ? s.item.affixes : [];
-        card.innerHTML = `
-          <div class="card-stat">${s.label}</div>
-          <div class="card-title">${s.item.name}</div>
-          <ul class="affix-list">${affixes.length ? affixes.map(a => `<li>${a.text || a}</li>`).join('') : '<li>No Affixes yet</li>'}</ul>
+        const affixHtml = affixes.length
+          ? affixes.map(iconAffixChip).join('')
+          : '<span class="dc-micro-pill">&mdash;</span>';
+
+        tile.innerHTML = `
+          <span class="dc-tile-icon">${iconSvg(s.item.id)}</span>
+          <span class="dc-tile-name">${shortLabel(s.item.name)} &middot; ${tier}</span>
+          <div class="dc-pill-row" style="justify-content:center;">${affixHtml}</div>
         `;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn-forge btn-gold btn-sm';
-        btn.textContent = `Reforge Affixes (${rerollCost}G)`;
+        btn.className = 'btn-forge btn-gold btn-sm btn-inline';
+        btn.style.width = '100%';
+        btn.innerHTML = `${iconSvg('act_reroll')}<span>${rerollCost}</span>${iconSvg('stat_gold')}`;
         btn.disabled = gold < rerollCost;
         btn.addEventListener('click', () => {
           this.sound.play('hit_metal');
           this._commitChoice('reforge_anvil', { slot: s.key, cost: rerollCost }, false);
           this._renderReforgeAnvilModal(payload);
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        tile.appendChild(btn);
+        grid.appendChild(tile);
       });
 
       this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Done', 'btn-gold', () => this.closeModal());
+
+      // 4S/5S Passage Emergency Flask Refill Button
+      const inPassage = state && state.mode === 'transition';
+      const flaskCost = (payload && payload.flaskCost) || 120;
+      const needsFlask = (p.flasks || 0) < (p.maxFlasks || 1);
+      if (sealTier >= 4 && inPassage && !this._passageFlaskBought) {
+        const fBtn = document.createElement('button');
+        fBtn.type = 'button';
+        fBtn.className = 'btn-forge btn-primary btn-sm btn-inline';
+        fBtn.style.width = '100%';
+        fBtn.style.marginTop = '10px';
+        fBtn.innerHTML = `${iconSvg('flask_charges')}<span>+1 FLASK</span>${iconSvg('stat_gold')}<span>${flaskCost}</span>`;
+        fBtn.disabled = gold < flaskCost || !needsFlask;
+        fBtn.addEventListener('click', () => {
+          this._passageFlaskBought = true;
+          this.sound.play('fountain_heal');
+          this._commitChoice('reforge_anvil', { action: 'buy_flask', cost: flaskCost }, false);
+          this._renderReforgeAnvilModal(payload);
+        });
+        this.dom.modalBody.appendChild(fBtn);
+      }
+
+      this._addFooterBtn(`${iconSvg('act_check')}<span>DONE</span>`, 'btn-gold', () => this.closeModal(), true);
     }
 
-    // 7. Branching Next Biome Gate Modal (with Transition Services!)
+    // 7. Biome Exit Portal Banner Fallback (Physical Passage Doors bypass this)
     _renderBiomeExitModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -1834,46 +2482,26 @@
       this.dom.modalTitle.textContent = 'PASSAGE';
       this.dom.modalSubtitle.textContent = '';
 
-      // Compact station tabs
-      const services = document.createElement('div');
-      services.className = 'tab-row';
-      const mkSvc = (label, modalType) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'tab-btn active';
-        b.textContent = label;
-        b.addEventListener('click', () => {
-          this.sound.play('ui_tap');
-          this.openModal(modalType, { returnToGate: payload });
-        });
-        services.appendChild(b);
-      };
-      mkSvc('FORGE', 'grand_forge');
-      mkSvc('PERKS', 'oath_stone');
-      mkSvc('REFORGE', 'reforge_anvil');
-      this.dom.modalBody.appendChild(services);
-
       const grid = document.createElement('div');
-      grid.className = 'card-grid';
+      grid.className = 'dc-icon-grid';
 
       if (bossId && D.BOSSES && D.BOSSES[bossId]) {
         const boss = D.BOSSES[bossId];
-        const card = document.createElement('div');
-        card.className = 'forge-card card-temper';
-        card.innerHTML = `
-          <div class="card-stat">BOSS</div>
-          <div class="card-title">${boss.name}</div>
-        `;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn-forge btn-danger btn-sm';
-        btn.textContent = 'FIGHT';
+        btn.className = 'portal-banner';
+        btn.style.background = `linear-gradient(180deg, rgba(140, 22, 34, 0.72) 0%, #120b10 100%)`;
+        btn.style.borderColor = '#e03c45';
+        btn.innerHTML = `
+          <span class="dc-tile-icon">${iconSvg('act_fight')}</span>
+          <span class="dc-tile-name">${shortLabel(boss.name)}</span>
+          <span class="dc-micro-pill">${iconSvg('act_fight')}<span>BOSS</span></span>
+        `;
         btn.addEventListener('click', () => {
           this.sound.play('boss_bell');
           this._commitChoice('biome_exit', { biomeId: `boss_${bossId}`, bossId });
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        grid.appendChild(btn);
       }
 
       const routeList = options
@@ -1884,6 +2512,7 @@
               name: opt.name || b.name || opt.id,
               tier: opt.tier != null ? opt.tier : (b.tier || 1),
               hasWater: !!b.hasWater,
+              palette: b.palette || {},
               sealRequired: opt.sealRequired != null ? opt.sealRequired : (b.sealRequired || 0),
               locked: opt.locked != null ? !!opt.locked : ((b.sealRequired || 0) > this.meta.activeSealTier)
             };
@@ -1896,77 +2525,89 @@
               name: b.name,
               tier: b.tier || 1,
               hasWater: !!b.hasWater,
+              palette: b.palette || {},
               sealRequired: b.sealRequired || 0,
               locked: (b.sealRequired || 0) > this.meta.activeSealTier
             };
           }).filter(Boolean);
 
       routeList.forEach((b) => {
-        const card = document.createElement('div');
-        card.className = 'forge-card';
-        card.innerHTML = `
-          <div class="card-stat">TIER ${b.tier}${b.hasWater ? ' • VOLTAIC' : ''}</div>
-          <div class="card-title">${b.name}</div>
-        `;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'btn-forge btn-gold btn-sm';
-        btn.textContent = b.locked ? `LOCKED (${b.sealRequired}S)` : 'ENTER';
+        btn.className = 'portal-banner';
         btn.disabled = b.locked;
+        const cTop = (b.palette && b.palette.skyTop) || '#182032';
+        const cBot = (b.palette && b.palette.skyBot) || '#0c1018';
+        btn.style.background = `linear-gradient(180deg, ${cTop} 0%, ${cBot} 100%)`;
+        btn.innerHTML = `
+          <span class="dc-tile-icon">${iconSvg(b.locked ? 'act_lock' : 'act_enter')}</span>
+          <span class="dc-tile-name">${shortLabel(b.name)}</span>
+          <div class="dc-pill-row" style="justify-content:center;">
+            <span class="dc-micro-pill">${toRoman(b.tier)}</span>
+            ${b.hasWater ? `<span class="dc-micro-pill">${iconSvg('voltaic')}</span>` : ''}
+            ${b.locked ? `<span class="dc-micro-pill">${iconSvg('act_lock')}<span>${b.sealRequired}S</span></span>` : ''}
+          </div>
+        `;
         btn.addEventListener('click', () => {
           this.sound.play('ui_tap');
           this._commitChoice('biome_exit', { biomeId: b.id });
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        grid.appendChild(btn);
       });
 
       this.dom.modalBody.appendChild(grid);
       this._addFooterBtn('BACK', 'btn-ghost', () => this.closeModal());
     }
 
-    // 8. Seal Tier Pedestal Modal (0S - 5S)
+    // 8. Seal Select Modal (6-Tile Horizontal Crest Bar 0S-5S — ZERO PROSE)
     _renderSealSelectModal() {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
 
       const D = window.REV.DATA || {};
-      this.dom.modalTitle.textContent = 'Sovereign Seal Pedestal';
-      this.dom.modalSubtitle.textContent = `Highest Unlocked Seal: ${this.meta.maxSealTier}S`;
+      this.dom.modalTitle.textContent = 'SOVEREIGN SEALS';
+      this.dom.modalSubtitle.innerHTML = `<span class="title-stat-chip">${iconSvg('st_seal')}<span>MAX ${this.meta.maxSealTier}S</span></span>`;
 
-      const grid = document.createElement('div');
-      grid.className = 'card-grid';
+      const bar = document.createElement('div');
+      bar.className = 'seal-crest-bar';
+
+      const flaskTag = (refill) => {
+        if (refill === 'full') return 'MAX';
+        if (refill === 'two') return '2';
+        if (refill === 'one') return '1';
+        if (refill === 'boss_only') return 'BOSS';
+        return '0';
+      };
 
       (D.SEAL_TIERS || []).forEach((s) => {
         const locked = s.tier > this.meta.maxSealTier;
         const active = s.tier === this.meta.activeSealTier;
-        const card = document.createElement('div');
-        card.className = `forge-card ${active ? 'equipped' : ''}`;
-        card.innerHTML = `
-          <div class="card-stat">${s.label} • HP x${s.hpMult} • DMG x${s.dmgMult}</div>
-          <div class="card-title">${s.name}</div>
-          <div class="card-desc">${s.desc}</div>
-        `;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `btn-forge btn-sm ${active ? 'btn-ghost' : 'btn-gold'}`;
-        btn.textContent = active ? 'Active Seal' : locked ? 'Locked' : `Activate ${s.label}`;
+        btn.className = `seal-crest ${active ? 'active' : ''}`;
         btn.disabled = locked || active;
+        btn.innerHTML = `
+          <span class="dc-tile-icon" style="width:28px;height:28px;">${iconSvg(locked ? 'act_lock' : 'st_seal')}</span>
+          <span class="seal-crest-num">${s.label}</span>
+          <span class="dc-micro-pill">${iconSvg('stat_hp')}<span>&times;${s.hpMult}</span></span>
+          <span class="dc-micro-pill">${iconSvg('stat_dps')}<span>&times;${s.dmgMult}</span></span>
+          <span class="dc-micro-pill">${iconSvg('stat_shard')}<span>&times;${s.shardMult}</span></span>
+          <span class="dc-micro-pill">${iconSvg('flask_charges')}<span>${flaskTag(s.flaskRefill)}</span></span>
+        `;
         btn.addEventListener('click', () => {
           this.meta.activeSealTier = s.tier;
           this.sound.play('boss_bell');
           this._commitChoice('seal_select', { sealTier: s.tier, meta: this._toEngineMeta() }, false);
           this._renderSealSelectModal();
         });
-        card.appendChild(btn);
-        grid.appendChild(card);
+        bar.appendChild(btn);
       });
 
-      this.dom.modalBody.appendChild(grid);
-      this._addFooterBtn('Close', 'btn-gold', () => this.closeModal());
+      this.dom.modalBody.appendChild(bar);
+      this._addFooterBtn(`${iconSvg('act_check')}<span>DONE</span>`, 'btn-gold', () => this.closeModal(), true);
     }
 
-    // 9. Etched Lore Tablet Modal
+    // 9. Etched Lore Tablet Modal (Optional Carved Slab when explicitly inspected)
     _renderLoreModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
@@ -1980,8 +2621,8 @@
         this.saveMeta();
       }
 
-      this.dom.modalTitle.textContent = tablet ? `Tablet ${tablet.numeral || ''} — ${tablet.title}` : 'Etched Lore Tablet';
-      this.dom.modalSubtitle.textContent = `Tablets Discovered: ${this.meta.discoveredLore.length} / ${tablets.length || 12}`;
+      this.dom.modalTitle.textContent = tablet ? `${tablet.numeral || ''} · ${tablet.title}` : 'LORE TABLET';
+      this.dom.modalSubtitle.innerHTML = `<span class="title-stat-chip">${iconSvg('st_lore_tablet')}<span>${this.meta.discoveredLore.length}/${tablets.length || 12}</span></span>`;
 
       const card = document.createElement('div');
       card.className = 'lore-tablet-card';
@@ -1989,27 +2630,61 @@
       card.innerHTML = `<div class="lore-text">${lines}</div>`;
       this.dom.modalBody.appendChild(card);
 
-      this._addFooterBtn('Continue', 'btn-gold', () => this.closeModal());
+      this._addFooterBtn(`${iconSvg('act_check')}<span>CLOSE</span>`, 'btn-gold', () => this.closeModal(), true);
     }
 
-    // 10. Settings & Assist Modal
+    // 10. Pause Card & Icon-First Options Modal (ZERO .setting-help prose!)
     _renderSettingsModal(payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
 
       const fromTitle = !!(payload && payload.fromTitle);
-      const s = this.meta.settings;
+      const showOptions = fromTitle || !!(payload && payload.showOptions);
+      const state = this.engine ? this.engine.getState() : null;
 
-      this.dom.modalTitle.textContent = fromTitle ? 'Settings & Assist Options' : 'Paused — Settings & Assist';
-      this.dom.modalSubtitle.textContent = 'Tuned for iPhone Touch, Desktop Keyboard, and Hardware Controllers';
+      // Mid-run Pause Card first (Build Snapshot + 4 crisp icon actions)
+      if (!showOptions) {
+        this.dom.modalTitle.textContent = 'PAUSED';
+        this.dom.modalSubtitle.textContent = (state && state.biome && state.biome.name) ? state.biome.name.toUpperCase() : '';
+
+        const wrap = document.createElement('div');
+        wrap.innerHTML = this._buildSnapshotHTML(state);
+        this.dom.modalBody.appendChild(wrap);
+
+        const actions = document.createElement('div');
+        actions.className = 'pause-actions';
+        const mkBtn = (iconId, label, cls, fn) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `btn-forge btn-inline ${cls}`;
+          b.innerHTML = `${iconSvg(iconId)}<span>${label}</span>`;
+          b.addEventListener('click', fn);
+          actions.appendChild(b);
+        };
+        mkBtn('act_play', 'RESUME', 'btn-gold', () => this.closeModal());
+        mkBtn('st_reforge_anvil', 'OPTIONS', 'btn-ghost', () => this._renderSettingsModal({ fromTitle: false, showOptions: true }));
+        mkBtn('act_home', 'HUB', 'btn-ghost', () => {
+          this.closeModal();
+          this.enterMonumentHub();
+        });
+        mkBtn('act_enter', 'TITLE', 'btn-ghost', () => this.returnToTitle());
+
+        this.dom.modalBody.appendChild(actions);
+        return;
+      }
+
+      // Compact Icon-First Options Rows (ZERO .setting-help sentences!)
+      const s = this.meta.settings;
+      this.dom.modalTitle.textContent = 'OPTIONS';
+      this.dom.modalSubtitle.textContent = '';
 
       const body = this.dom.modalBody;
-
-      const addRow = (title, help, controlEl) => {
+      const addRow = (iconId, label, controlEl) => {
         const row = document.createElement('div');
         row.className = 'setting-row';
         const left = document.createElement('div');
-        left.innerHTML = `<div class="setting-label">${title}</div><div class="setting-help">${help}</div>`;
+        left.className = 'setting-left';
+        left.innerHTML = `${iconSvg(iconId)}<span class="setting-label">${label}</span>`;
         const right = document.createElement('div');
         right.className = 'setting-control';
         right.appendChild(controlEl);
@@ -2018,7 +2693,7 @@
         body.appendChild(row);
       };
 
-      // Auto-Hit Toggle
+      // Auto-Hit
       const autoBtn = document.createElement('button');
       autoBtn.type = 'button';
       autoBtn.className = `btn-forge btn-sm ${s.autoHit ? 'btn-gold' : 'btn-ghost'}`;
@@ -2027,14 +2702,14 @@
         s.autoHit = !s.autoHit;
         this._applySettings();
         this.saveMeta();
-        this._renderSettingsModal(payload);
+        this._renderSettingsModal({ fromTitle, showOptions: true });
       });
-      addRow('Auto-Hit Assist', 'Automatically swings Primary Sword when a construct is in range.', autoBtn);
+      addRow('act_autohit', 'AUTO-HIT', autoBtn);
 
-      // Touch Controls Mode
+      // Touch Mode
       const touchSel = document.createElement('select');
       touchSel.className = 'forge-select';
-      [['auto', 'Auto-Detect'], ['on', 'Always On'], ['off', 'Hidden']].forEach(([val, lbl]) => {
+      [['auto', 'AUTO'], ['on', 'ON'], ['off', 'OFF']].forEach(([val, lbl]) => {
         const opt = document.createElement('option');
         opt.value = val;
         opt.textContent = lbl;
@@ -2046,7 +2721,7 @@
         this._applySettings();
         this.saveMeta();
       });
-      addRow('Touch Controls', 'Show iPhone virtual stick & arched combat buttons.', touchSel);
+      addRow('act_swap', 'TOUCH PAD', touchSel);
 
       // Touch Opacity
       const opWrap = document.createElement('div');
@@ -2067,7 +2742,7 @@
       });
       opWrap.appendChild(opRange);
       opWrap.appendChild(opVal);
-      addRow('Touch HUD Opacity', 'Adjust visibility of on-screen touch buttons.', opWrap);
+      addRow('cos_trail', 'OPACITY', opWrap);
 
       // Touch Scale
       const scWrap = document.createElement('div');
@@ -2088,9 +2763,9 @@
       });
       scWrap.appendChild(scRange);
       scWrap.appendChild(scVal);
-      addRow('Touch HUD Scale', 'Resize stick and buttons for your iPhone screen.', scWrap);
+      addRow('stat_dps', 'PAD SCALE', scWrap);
 
-      // Enemy Damage Assist Slider (50% - 100%)
+      // Enemy Damage Assist
       const dmgWrap = document.createElement('div');
       dmgWrap.className = 'setting-control';
       const dmgRange = document.createElement('input');
@@ -2110,31 +2785,31 @@
       });
       dmgWrap.appendChild(dmgRange);
       dmgWrap.appendChild(dmgVal);
-      addRow('Enemy Damage Assist', 'Scale incoming enemy & boss damage (50% to 100%).', dmgWrap);
+      addRow('aegis_shield', 'FOE DMG', dmgWrap);
 
-      // Sound Mute
+      // Audio
       const muteBtn = document.createElement('button');
       muteBtn.type = 'button';
       muteBtn.className = `btn-forge btn-sm ${s.muted ? 'btn-danger' : 'btn-gold'}`;
-      muteBtn.textContent = s.muted ? 'Muted' : 'Active';
+      muteBtn.textContent = s.muted ? 'MUTED' : 'ON';
       muteBtn.addEventListener('click', () => {
         s.muted = !s.muted;
         this._applySettings();
         this.saveMeta();
-        this._renderSettingsModal(payload);
+        this._renderSettingsModal({ fromTitle, showOptions: true });
       });
-      addRow('Atmospheric Audio', 'Instrument-free wind, forge, anvil pulse, and steel foley.', muteBtn);
+      addRow('tolling_bell', 'AUDIO', muteBtn);
 
       // Reset Save
       const resetBtn = document.createElement('button');
       resetBtn.type = 'button';
       resetBtn.className = 'btn-forge btn-danger btn-sm';
-      resetBtn.textContent = 'Reset All Save Data';
+      resetBtn.textContent = 'RESET';
       let armed = false;
       resetBtn.addEventListener('click', () => {
         if (!armed) {
           armed = true;
-          resetBtn.textContent = 'Tap Again to Confirm Reset';
+          resetBtn.textContent = 'CONFIRM?';
           return;
         }
         storageRemove(STORAGE_META_KEY);
@@ -2143,30 +2818,24 @@
         this.savedRun = null;
         this._applySettings();
         this.saveMeta();
-        this.showToast('Save Data Cleared', 'danger');
+        this.showToast('SAVE CLEARED', 'danger');
         this.returnToTitle();
       });
-      addRow('Reset Progress', 'Clears meta upgrades, cosmetics, Seal Tiers, and active run.', resetBtn);
+      addRow('stat_curse', 'RESET SAVE', resetBtn);
 
-      // Footer Actions
       if (!fromTitle) {
-        this._addFooterBtn('Return to Monument Hub', 'btn-ghost', () => {
-          this.closeModal();
-          this.enterMonumentHub();
-        });
-        this._addFooterBtn('Title Screen', 'btn-ghost', () => this.returnToTitle());
-        this._addFooterBtn('Resume', 'btn-gold', () => this.closeModal());
-      } else {
-        this._addFooterBtn('Done', 'btn-gold', () => this.closeModal());
+        this._addFooterBtn('BACK', 'btn-ghost', () => this._renderSettingsModal({ fromTitle: false, showOptions: false }));
       }
+      this._addFooterBtn(`${iconSvg('act_check')}<span>DONE</span>`, 'btn-gold', () => this.closeModal(), true);
     }
 
-    // 11. Run End / Victory Summary Modal (Minimal Dead Cells Stat Tiles)
+    // 11. Death / Victory Summary Modal (Crest + 3 Icon Stat Tiles + Build Snapshot Strip)
     _renderSummaryModal(type, payload) {
       this.dom.modalBody.innerHTML = '';
       this.dom.modalFooter.innerHTML = '';
 
       const isWin = type === 'victory';
+      const state = this.engine ? this.engine.getState() : null;
       const biomeLabel = (payload && (payload.biome || payload.biomeName)) || 'Iron Citadel';
       const kills = (payload && ((payload.stats && payload.stats.kills) || payload.kills)) || 0;
       const shardsVal = isWin
@@ -2176,12 +2845,30 @@
       this.dom.modalTitle.textContent = isWin ? 'SEAL SHATTERED' : 'BLADE SHATTERED';
       this.dom.modalSubtitle.textContent = biomeLabel.toUpperCase();
 
+      const crest = document.createElement('div');
+      crest.className = 'summary-crest';
+      crest.style.color = isWin ? '#f2dc96' : '#e03c45';
+      crest.innerHTML = iconSvg(isWin ? 'stat_broken_seal' : 'stat_shattered_blade');
+      this.dom.modalBody.appendChild(crest);
+
       const statsGrid = document.createElement('div');
       statsGrid.className = 'dc-stat-grid';
       statsGrid.innerHTML = `
-        <div class="dc-stat-tile"><div class="dc-stat-num">${kills}</div><div class="dc-stat-lbl">KILLS</div></div>
-        <div class="dc-stat-tile"><div class="dc-stat-num" style="color:${isWin ? '#5ef5ae' : '#ff5c72'}">${shardsVal}</div><div class="dc-stat-lbl">SHARDS</div></div>
-        <div class="dc-stat-tile"><div class="dc-stat-num">${(payload && payload.sealTier) || 0}S</div><div class="dc-stat-lbl">SEAL</div></div>
+        <div class="dc-stat-tile">
+          <div class="dc-stat-icon">${iconSvg('act_foes')}</div>
+          <div class="dc-stat-num">${kills}</div>
+          <div class="dc-stat-lbl">KILLS</div>
+        </div>
+        <div class="dc-stat-tile">
+          <div class="dc-stat-icon">${iconSvg('stat_shard')}</div>
+          <div class="dc-stat-num" style="color:${isWin ? '#5ef5ae' : '#ff5c72'}">${shardsVal}</div>
+          <div class="dc-stat-lbl">SHARDS</div>
+        </div>
+        <div class="dc-stat-tile">
+          <div class="dc-stat-icon">${iconSvg('st_seal')}</div>
+          <div class="dc-stat-num">${(payload && payload.sealTier) || 0}S</div>
+          <div class="dc-stat-lbl">SEAL</div>
+        </div>
       `;
       this.dom.modalBody.appendChild(statsGrid);
 
@@ -2191,15 +2878,22 @@
         badge.style.textAlign = 'center';
         badge.style.marginTop = '10px';
         badge.style.color = '#ffe066';
-        badge.textContent = `SEAL ${payload.unlockedSeal}S UNLOCKED`;
+        badge.innerHTML = `<span class="title-stat-chip">${iconSvg('st_seal')}<span>SEAL ${payload.unlockedSeal}S UNLOCKED</span></span>`;
         this.dom.modalBody.appendChild(badge);
       }
 
-      this._addFooterBtn('RETRY', 'btn-primary', () => {
+      if (state) {
+        const snap = document.createElement('div');
+        snap.style.marginTop = '10px';
+        snap.innerHTML = this._buildSnapshotHTML(state);
+        this.dom.modalBody.appendChild(snap);
+      }
+
+      this._addFooterBtn(`${iconSvg('act_retry')}<span>RETRY</span>`, 'btn-primary', () => {
         this.closeModal(true);
         this.enterMonumentHub();
-      });
-      this._addFooterBtn('TITLE', 'btn-ghost', () => this.returnToTitle());
+      }, true);
+      this._addFooterBtn(`${iconSvg('act_home')}<span>TITLE</span>`, 'btn-ghost', () => this.returnToTitle(), true);
     }
   }
 
