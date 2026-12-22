@@ -2019,13 +2019,13 @@
       const v = (state && state.player && state.player.virtues) || (payload && payload.virtues) || { temper: 1, acuity: 1, bastion: 1 };
       const vHp = (window.REV.DATA && window.REV.DATA.VIRTUE_HP) || { temper: 20, acuity: 14, bastion: 34 };
 
-      this.dom.modalTitle.textContent = 'VIRTUE SCROLL';
-      this.dom.modalSubtitle.textContent = '';
+      this.dom.modalTitle.textContent = 'POWER SCROLL';
+      this.dom.modalSubtitle.textContent = 'BOOST MATCHING COLOR WEAPONS + MAX HP';
 
       const defs = [
-        { key: 'temper', name: 'TEMPER', cls: 'virtue-card-temper', hpGain: vHp.temper != null ? vHp.temper : 20, keyNum: '1' },
-        { key: 'acuity', name: 'ACUITY', cls: 'virtue-card-acuity', hpGain: vHp.acuity != null ? vHp.acuity : 14, keyNum: '2' },
-        { key: 'bastion', name: 'BASTION', cls: 'virtue-card-bastion', hpGain: vHp.bastion != null ? vHp.bastion : 34, keyNum: '3' }
+        { key: 'temper', name: 'FURY', role: 'RED · MELEE', cls: 'virtue-card-temper', hpGain: vHp.temper != null ? vHp.temper : 20, keyNum: '1' },
+        { key: 'acuity', name: 'CRAFT', role: 'PURPLE · SKILLS', cls: 'virtue-card-acuity', hpGain: vHp.acuity != null ? vHp.acuity : 14, keyNum: '2' },
+        { key: 'bastion', name: 'GUARD', role: 'GREEN · HEAVY & HP', cls: 'virtue-card-bastion', hpGain: vHp.bastion != null ? vHp.bastion : 34, keyNum: '3' }
       ];
 
       const grid = document.createElement('div');
@@ -2040,10 +2040,11 @@
           <span class="virtue-hotkey">${d.keyNum}</span>
           <span class="virtue-emblem">${iconSvg(d.key)}</span>
           <span class="virtue-label">${d.name}</span>
+          <span class="virtue-role">${d.role}</span>
           <span class="virtue-lvl">${cur} &rarr; ${cur + 1}</span>
           <div class="virtue-pills">
             <span class="dc-micro-pill">${iconSvg('stat_dps')}<span>+15%</span></span>
-            <span class="dc-micro-pill">${iconSvg('stat_hp')}<span>+${d.hpGain}</span></span>
+            <span class="dc-micro-pill">${iconSvg('stat_hp')}<span>+${d.hpGain} HP</span></span>
           </div>
         `;
         card.addEventListener('click', () => {

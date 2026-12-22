@@ -280,19 +280,17 @@ html, body {
   text-shadow: 0 1px 3px #000;
 }
 
-.v-gem {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg);
+.v-ico {
+  width: 12px;
+  height: 12px;
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
 }
 
-.v-temper { color: #ff7a82; }
-.v-temper .v-gem { background: var(--temper); box-shadow: 0 0 5px rgba(224, 60, 69, 0.6); }
+.v-temper { color: #ff6b74; }
 .v-acuity { color: #c79cff; }
-.v-acuity .v-gem { background: var(--acuity); box-shadow: 0 0 5px rgba(155, 89, 232, 0.6); }
-.v-bastion { color: #6be8aa; }
-.v-bastion .v-gem { background: var(--bastion); box-shadow: 0 0 5px rgba(46, 194, 126, 0.6); }
+.v-bastion { color: #5ceba6; }
 
 .currency-row {
   display: inline-flex;
@@ -2046,11 +2044,12 @@ select.forge-select {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   padding: 18px 10px 16px;
-  background: linear-gradient(180deg, rgba(22, 27, 40, 0.95) 0%, rgba(11, 14, 22, 0.98) 100%);
+  background: radial-gradient(ellipse at 50% 18%, rgba(36, 44, 66, 0.94) 0%, rgba(14, 18, 28, 0.98) 72%, rgba(8, 10, 16, 0.99) 100%);
   border: 2px solid var(--vc, var(--steel));
-  border-radius: 5px;
+  border-radius: 12px 12px 16px 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -10px 22px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.55);
   color: #fff;
   cursor: pointer;
   text-align: center;
@@ -2059,7 +2058,7 @@ select.forge-select {
 
 .virtue-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 18px var(--vc-glow, rgba(255, 255, 255, 0.25));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 26px rgba(0, 0, 0, 0.7), 0 0 22px var(--vc-glow, rgba(255, 255, 255, 0.28));
 }
 
 .virtue-card:active {
@@ -2072,22 +2071,22 @@ select.forge-select {
 
 .virtue-hotkey {
   position: absolute;
-  top: 6px;
-  right: 7px;
+  top: 7px;
+  right: 9px;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 800;
-  color: rgba(220, 232, 255, 0.55);
+  color: rgba(220, 232, 255, 0.52);
 }
 
 .virtue-emblem {
-  width: 56px;
-  height: 56px;
+  width: 54px;
+  height: 54px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--vc);
-  filter: drop-shadow(0 0 10px var(--vc-glow));
+  filter: drop-shadow(0 0 12px var(--vc-glow));
 }
 
 .virtue-emblem svg {
@@ -2098,18 +2097,29 @@ select.forge-select {
 
 .virtue-label {
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #fff;
 }
 
+.virtue-role {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vc);
+  opacity: 0.92;
+  margin-top: -4px;
+}
+
 .virtue-lvl {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 800;
-  color: var(--vc);
+  color: #e6eefc;
 }
 
 .virtue-pills {

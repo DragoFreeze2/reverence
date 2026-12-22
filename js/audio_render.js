@@ -1425,19 +1425,15 @@
     if (state.impactFrameTimer && state.impactFrameTimer > 0) {
       ctx.save();
       var imp = clamp(state.impactFrameTimer / 0.04, 0, 1);
-      ctx.fillStyle = imp > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(6,8,14,0.28)';
+      ctx.fillStyle = imp > 0.5 ? 'rgba(255,255,255,0.20)' : 'rgba(6,8,14,0.26)';
       ctx.fillRect(0, 0, this._rw, this._rh);
       if (state.player) {
         var ipx = this._wx(state.player.x + (state.player.w || 22) * 0.5);
         var ipy = this._wy(state.player.y + (state.player.h || 42) * 0.5);
-        ctx.fillStyle = '#ffffff';
-        for (var ir = 0; ir < 8; ir++) {
-          var ang = (ir / 8) * Math.PI * 2 + (state.time || 0) * 3;
-          pixLine(ctx,
-            ipx + Math.cos(ang) * 16, ipy + Math.sin(ang) * 16,
-            ipx + Math.cos(ang) * 58, ipy + Math.sin(ang) * 58,
-            ir % 2 === 0 ? '#ffffff' : '#ffea80', 1);
-        }
+        var ringR = Math.round(18 + (1 - imp) * 34);
+        pixCircleRing(ctx, ipx, ipy, ringR, imp > 0.5 ? '#ffffff' : '#ffe27a', 2);
+        pixArc(ctx, ipx, ipy, ringR + 8, -0.7, 0.85, 'rgba(255,244,190,0.85)', 2, false);
+        pixArc(ctx, ipx, ipy, ringR + 8, Math.PI - 0.7, Math.PI + 0.85, 'rgba(255,244,190,0.85)', 2, false);
       }
       ctx.restore();
     }
@@ -1792,10 +1788,29 @@
             // Crisp Dead Cells surface contrast & edge-bevel detail
             if (!isDeepBuried) {
               if (airUp) {
-                ctx.fillStyle = 'rgba(235,244,255,0.22)';
-                ctx.fillRect(px0, py0 + 1, pw, 1);
+                // Broken weathered flagstone highlight (organic slab seams instead of ruler-straight line)
+                ctx.fillStyle = 'rgba(235,244,255,0.20)';
+                ctx.fillRect(px0 + (variant % 2), py0 + 1, Math.max(4, pw - 2), 1);
                 ctx.fillStyle = OUTLINE_COL;
                 ctx.fillRect(px0, py0 - 1, pw, 1);
+                // Organic weathered stone rubble chips & biome moss/ash tufts breaking up flat floor silhouette
+                if (upTile === 0 && !airL && !airR) {
+                  if (hsh > 0.78) {
+                    var rxOff = px0 + 2 + Math.floor(tileHash(tx + 7, ty) * Math.max(2, pw - 8));
+                    ctx.fillStyle = OUTLINE_COL;
+                    ctx.fillRect(rxOff - 1, py0 - 2, 5, 2);
+                    ctx.fillStyle = pal.stoneHi || '#68748a';
+                    ctx.fillRect(rxOff, py0 - 2, 3, 1);
+                    ctx.fillStyle = pal.stoneMid || '#424a5e';
+                    ctx.fillRect(rxOff, py0 - 1, 4, 1);
+                  } else if (hsh < 0.22) {
+                    var mxOff = px0 + 3 + Math.floor(tileHash(tx + 13, ty) * Math.max(2, pw - 7));
+                    var tuftCol = (biome && biome.id === 'cinder_foundry') ? '#5e3c2e' : ((biome && biome.id === 'weeping_belfry') ? '#355c4e' : '#3a4c44');
+                    ctx.fillStyle = tuftCol;
+                    ctx.fillRect(mxOff, py0 - 2, 2, 2);
+                    ctx.fillRect(mxOff + 2, py0 - 1, 2, 1);
+                  }
+                }
                 // Corner quoins bevel cutouts
                 if (airL) {
                   ctx.fillStyle = OUTLINE_COL;
@@ -2295,12 +2310,16 @@
       lightR = 96;
       lightYOff = -44;
       targetH = 38;
-      // Crisp vertical pixel beacon beam
+      // Organic rising swirling motes & soft aura halo (no stiff vertical rectangle bars)
       if (!it.used) {
-        ctx.fillStyle = hexToRgba(lightCol, 0.14);
-        ctx.fillRect(px - 7, py - 72, 14, 72);
-        ctx.fillStyle = hexToRgba(lightCol, 0.28);
-        ctx.fillRect(px - 3, py - 68, 6, 68);
+        pixFilledCircle(ctx, px, py - 34, 14, hexToRgba(lightCol, 0.14 + 0.05 * Math.sin(t * 3.8)));
+        for (var vm = 0; vm < 5; vm++) {
+          var vPhase = (t * 0.85 + vm * 0.21) % 1;
+          var vmy = Math.round(py - 12 - vPhase * 42);
+          var vmx = Math.round(px + Math.sin(vPhase * Math.PI * 2.5 + vm * 1.4 + t * 2.4) * (5 + vPhase * 4));
+          ctx.fillStyle = vm % 2 === 0 ? hexToRgba(lightCol, (1 - vPhase) * 0.85) : hexToRgba('#fff7d6', (1 - vPhase) * 0.78);
+          ctx.fillRect(vmx, vmy, 2, 2);
+        }
       }
     } else if (kind === 'cursed_vault' || kind === 'cursed_chest' || kind === 'chest') {
       propKey = 'cursed_chest';
@@ -2439,13 +2458,18 @@
 
     // Station-specific live animated pixel overlays
     if (propKey === 'virtue_pedestal' && !it.used) {
-      var dy = py - sprH - 8 + bob;
+      var dy = py - sprH - 9 + bob;
+      // Glowing rolled Power Scroll silhouette + orbiting crescent
+      pixArc(ctx, px, dy, 7, t * 2.6, t * 2.6 + Math.PI * 0.85, hexToRgba(lightCol, 0.78), 1, false);
       ctx.fillStyle = OUTLINE_COL;
-      ctx.fillRect(px - 4, dy - 4, 8, 8);
+      ctx.fillRect(px - 4, dy - 3, 8, 6);
+      ctx.fillRect(px - 5, dy - 2, 10, 4);
+      ctx.fillStyle = '#f2deb4';
+      ctx.fillRect(px - 3, dy - 2, 6, 4);
       ctx.fillStyle = lightCol;
-      ctx.fillRect(px - 3, dy - 3, 6, 6);
+      ctx.fillRect(px - 1, dy - 2, 2, 4);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px - 1, dy - 2, 2, 2);
+      ctx.fillRect(px - 3, dy - 2, 2, 1);
     } else if (kind === 'relic_pickup' && it.offer && it.offer.item && !it.used) {
       // Hovering Virtue-tinted weapon/relic pixel icon above pedestal!
       var oItem = it.offer.item;
@@ -2453,9 +2477,8 @@
       var ov = Array.isArray(oItem.virtues) && oItem.virtues[0] ? oItem.virtues[0] : 'temper';
       var vCol = ov === 'temper' ? '#ff4a58' : (ov === 'acuity' ? '#b86bff' : '#3ee69a');
       var oy = py - sprH - 10 + bob;
-      // Subtle vertical Virtue light shimmer
-      ctx.fillStyle = hexToRgba(vCol, 0.16 + 0.08 * Math.sin(t * 4.5 + it.x));
-      ctx.fillRect(px - 6, py - sprH - 22, 12, 24);
+      // Soft circular aura halo behind floating relic (no vertical rectangle)
+      pixFilledCircle(ctx, px, oy, 11, hexToRgba(vCol, 0.18 + 0.08 * Math.sin(t * 4.5 + it.x)));
       // Crisp floating item silhouette (sword / shield / bow / skill prism)
       if (oSlot === 'primary') {
         pixLine(ctx, px - 5, oy + 5, px + 5, oy - 5, OUTLINE_COL, 4);
@@ -2477,13 +2500,12 @@
           pixLine(ctx, px - 3, oy, px + 6, oy, '#ffffff', 1);
         }
       } else {
-        // Skill relic crystal hex
-        ctx.fillStyle = OUTLINE_COL;
-        ctx.fillRect(px - 4, oy - 5, 9, 10);
-        ctx.fillStyle = vCol;
-        ctx.fillRect(px - 3, oy - 4, 7, 8);
+        // Curved glowing skill relic orb + crescent rim (no square box)
+        pixFilledCircle(ctx, px, oy, 5, OUTLINE_COL);
+        pixFilledCircle(ctx, px, oy, 4, vCol);
+        pixArc(ctx, px, oy, 6, -Math.PI * 0.75, -Math.PI * 0.15, '#ffffff', 1, false);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px - 1, oy - 2, 3, 3);
+        ctx.fillRect(px - 1, oy - 2, 2, 2);
       }
       lightCol = vCol;
     } else if (kind === 'healing_fountain') {
@@ -2577,17 +2599,13 @@
     if (showPrompt) {
       var chevY = Math.round(py - sprH - 12 + bob);
       if (kind === 'reward_door' || kind === 'biome_door') chevY -= 10;
-      // Sleek 7x7 golden diamond chevron
+      // Sleek curved golden pointer arc + ember dot (no uniform diamond)
+      pixArc(ctx, px, chevY - 2, 5, Math.PI * 0.2, Math.PI * 0.8, OUTLINE_COL, 3, false);
+      pixArc(ctx, px, chevY - 2, 5, Math.PI * 0.2, Math.PI * 0.8, '#f2c14e', 1, false);
       ctx.fillStyle = OUTLINE_COL;
-      ctx.fillRect(px - 3, chevY - 1, 7, 3);
-      ctx.fillRect(px - 2, chevY - 2, 5, 5);
-      ctx.fillRect(px - 1, chevY - 3, 3, 7);
-      ctx.fillStyle = '#f2c14e';
-      ctx.fillRect(px - 2, chevY, 5, 1);
-      ctx.fillRect(px - 1, chevY - 1, 3, 3);
-      ctx.fillRect(px, chevY - 2, 1, 5);
+      ctx.fillRect(px - 1, chevY + 2, 3, 3);
       ctx.fillStyle = '#fff9d6';
-      ctx.fillRect(px, chevY - 1, 1, 2);
+      ctx.fillRect(px, chevY + 3, 1, 1);
 
       // Tiny cost/tag ONLY if item has a gold/shard cost
       if (it.cost && it.cost > 0) {
@@ -2868,15 +2886,31 @@
       this._entityRigs[rigKey] = rig;
     }
 
-    // Monolith Obelisk shield tether beam to linked ally
+    // Monolith Obelisk undulating violet energy tether to linked ally (organic wave, no ruler laser)
     if (kind === 'monolith_obelisk' && e.shieldLinkUid && this._enemies && this._enemies.length) {
       for (var li = 0; li < this._enemies.length; li++) {
         var ally = this._enemies[li];
         if (ally && !ally.dead && ally.hp > 0 && ally.uid === e.shieldLinkUid) {
           var ax = this._wx(ally.x + (ally.w || 28) * 0.5);
           var ay = this._wy(ally.y + (ally.h || 36) * 0.5);
-          pixLine(ctx, px, py - 4, ax, ay, 'rgba(138,108,255,0.48)', 3);
-          pixLine(ctx, px, py - 4, ax, ay, '#d4b8ff', 1);
+          var tdx = ax - px;
+          var tdy = ay - (py - 4);
+          var tdist = Math.max(1, Math.hypot(tdx, tdy));
+          var nx = -tdy / tdist;
+          var ny = tdx / tdist;
+          var steps = Math.max(6, Math.min(18, Math.floor(tdist / 8)));
+          for (var ts = 1; ts < steps; ts++) {
+            var frac = ts / steps;
+            var wave = Math.sin(frac * Math.PI * 3.5 - t * 9.5) * 4.2 * Math.sin(frac * Math.PI);
+            var bx = Math.round(px + tdx * frac + nx * wave);
+            var by = Math.round((py - 4) + tdy * frac + ny * wave);
+            ctx.fillStyle = 'rgba(138, 108, 255, 0.58)';
+            ctx.fillRect(bx - 1, by - 1, 3, 3);
+            if (ts % 2 === 0) {
+              ctx.fillStyle = '#e5d4ff';
+              ctx.fillRect(bx, by, 1, 1);
+            }
+          }
           break;
         }
       }
@@ -3536,17 +3570,22 @@
       ctx.fillRect(hx, hy, 1, 1);
     }
 
-    // Dead Cells Ground-Smash pixel-stepped vertical plunge lance beam & supersonic shock-cone
+    // Dead Cells Ground-Smash tapered curved wind vortex & trailing sparks (zero stiff rectangles)
     if (plunging && !(p.plungeWindup > 0)) {
-      ctx.fillStyle = 'rgba(130,220,255,0.42)';
-      ctx.fillRect(px - 7, py - 52, 14, 72);
-      ctx.fillStyle = 'rgba(200,242,255,0.80)';
-      ctx.fillRect(px - 3, py - 42, 6, 66);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px - 1, py - 26, 2, 58);
-      // Aerodynamic V-cone streaks shedding upward off sword tip
-      pixLine(ctx, px, py + 18, px - 12, py - 10, 'rgba(220,248,255,0.75)', 1);
-      pixLine(ctx, px, py + 18, px + 12, py - 10, 'rgba(220,248,255,0.75)', 1);
+      for (var pw = 0; pw < 10; pw++) {
+        var fracP = pw / 9;
+        var wyP = Math.round(py + 16 - fracP * 58);
+        var spreadP = 1.5 + fracP * 8.5;
+        var swirlX = Math.round(Math.sin(t * 28 + pw * 1.1) * spreadP);
+        var radP = Math.max(1, Math.round(3.5 - fracP * 2.5));
+        ctx.fillStyle = pw < 4 ? 'rgba(230,250,255,0.82)' : 'rgba(130,220,255,' + (0.62 - fracP * 0.45).toFixed(2) + ')';
+        ctx.fillRect(px + swirlX - radP, wyP, radP * 2, 3);
+        if (pw % 2 === 0) {
+          ctx.fillStyle = 'rgba(255,255,255,' + (0.75 - fracP * 0.55).toFixed(2) + ')';
+          ctx.fillRect(px - swirlX, wyP - 2, 2, 2);
+        }
+      }
+      pixArc(ctx, px, py + 12, 11, Math.PI * 0.15, Math.PI * 0.85, 'rgba(225,248,255,0.86)', 2, false);
       if (lights) lights.push({ x: cx, y: cy + 24, r: 96, color: '#9ee8ff', alpha: 0.48 });
     } else if (plunging && p.plungeWindup > 0) {
       var apexR = Math.round(12 + (0.065 - p.plungeWindup) * 160);
@@ -3720,14 +3759,21 @@
     }
     drawPixelRibbonChain(ctx, pixRibbonPts, ribbon);
 
-    // Dead Cells Speed Boost cyan horizontal speed-lines
+    // Dead Cells Speed Boost organic curved wind wisps & drifting ember motes (zero straight lines)
     if (p.speedBoostTimer && p.speedBoostTimer > 0) {
       ctx.save();
-      for (var sl = 0; sl < 5; sl++) {
-        var sy2 = py - 18 + sl * 9 + Math.round(Math.sin(t * 22 + sl * 2.1) * 2);
-        var slen = 12 + ((Math.floor(t * 30) + sl * 7) % 16);
-        var sx2 = px - dir * (10 + sl * 4);
-        pixLine(ctx, sx2, sy2, sx2 - dir * slen, sy2, sl % 2 === 0 ? '#5cecff' : '#ffffff', 1);
+      for (var sl = 0; sl < 6; sl++) {
+        var phase = (t * 3.4 + sl * 0.19) % 1;
+        var distBack = 8 + phase * 26;
+        var sx2 = Math.round(px - dir * distBack);
+        var sy2 = Math.round(py - 14 + (sl % 3) * 11 + Math.sin(phase * Math.PI * 2.4 + sl * 1.7 + t * 8) * 4.5);
+        var alphaS = (1 - phase) * 0.85;
+        ctx.fillStyle = sl % 2 === 0 ? hexToRgba('#5cecff', alphaS) : hexToRgba('#e8fcff', alphaS);
+        ctx.fillRect(sx2, sy2, phase < 0.45 ? 3 : 2, phase < 0.45 ? 2 : 1);
+        if (phase < 0.65) {
+          ctx.fillStyle = hexToRgba('#5cecff', alphaS * 0.55);
+          ctx.fillRect(sx2 - dir * 3, sy2 + Math.round(Math.cos(phase * 6 + sl) * 1.5), 2, 1);
+        }
       }
       ctx.restore();
     }

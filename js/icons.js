@@ -166,20 +166,20 @@
       '<path d="M12 18.5L12 14M12 18.5L8.5 21M12 18.5L15.5 21" stroke="#74b85c" stroke-width="1.8" stroke-linecap="round"/>',
 
     // ------------------------------------------------------------------------
-    // 4. VIRTUES (3)
+    // 4. BUILD STATS: RED FURY (temper), PURPLE CRAFT (acuity), GREEN GUARD (bastion)
     // ------------------------------------------------------------------------
     temper:
-      '<polygon points="12,2 19.5,12 12,22 4.5,12" fill="#e03c45" fill-opacity="0.24" stroke="#e03c45" stroke-width="1.8" stroke-linejoin="round"/>' +
-      '<path d="M12 5.5L15 11.5L12 18.5L9 11.5L12 5.5Z" fill="#e03c45" stroke="#ff9a9e" stroke-width="1.1" stroke-linejoin="round"/>',
+      '<path d="M13 2C16.8 5.8 19.2 9.4 19.2 13.6A7.2 7.2 0 0 1 4.8 13.6C4.8 10.2 6.6 7.4 8.6 5.8C8.3 8.1 9.3 9.5 10.6 9.8C10 7.2 11 4.4 13 2Z" fill="#e03c45" fill-opacity="0.34" stroke="#ff5c66" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12.4 10.8C14.3 12.6 14.9 14.5 14.2 16.5C13.2 17.8 10.9 17.8 9.9 16.4C9.2 14.6 10.3 12.6 12.4 10.8Z" fill="#ffd27a"/>',
 
     acuity:
-      '<polygon points="12,2.5 21.5,12 12,21.5 2.5,12" fill="#9b59e8" fill-opacity="0.2" stroke="#9b59e8" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<path d="M12 5.5V8.5M12 15.5V18.5M5.5 12H8.5M15.5 12H18.5" stroke="#d5b3ff" stroke-width="1.5" stroke-linecap="round"/>' +
-      '<path d="M13 8.5L10 12.2H14L11 15.8" stroke="#f0d9ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      '<path d="M14.4 2.2L5.2 13.2H11.4L9.2 21.8L18.8 10.6H12.6L14.4 2.2Z" fill="#9b59e8" fill-opacity="0.36" stroke="#c78fff" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M4.2 7.5A8.5 8.5 0 0 1 9 3.6M19.8 16.5A8.5 8.5 0 0 1 15 20.4" stroke="#e4c7ff" stroke-width="1.4" stroke-linecap="round"/>',
 
     bastion:
-      '<path d="M12 2.5L20 5.5V12.5C20 17.2 16.5 20.2 12 21.5C7.5 20.2 4 17.2 4 12.5V5.5L12 2.5Z" fill="#2ec27e" fill-opacity="0.22" stroke="#2ec27e" stroke-width="1.8" stroke-linejoin="round"/>' +
-      '<path d="M8 12.5L12 8.5L16 12.5M9 16L12 13L15 16" stroke="#a6f5cf" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+      '<path d="M12 2.4C15.2 4 17.8 4.8 19.8 5.2V11.8C19.8 16.6 16.4 20 12 21.6C7.6 20 4.2 16.6 4.2 11.8V5.2C6.2 4.8 8.8 4 12 2.4Z" fill="#2ec27e" fill-opacity="0.28" stroke="#42e098" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<path d="M12 4.6V19.4M6.4 10.8H17.6" stroke="#a6f5cf" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<circle cx="8" cy="7.5" r="0.9" fill="#d9ffee"/><circle cx="16" cy="7.5" r="0.9" fill="#d9ffee"/>',
 
     // ------------------------------------------------------------------------
     // 5. STATUSES (6)
@@ -189,22 +189,22 @@
       '<path d="M3 10L9.5 11.5M21 9.5L14.5 11.5M5 17.5L11 15.5M19 17.5L13 15.5" stroke="#fff0b3" stroke-width="1.5" stroke-linecap="round"/>',
 
     cinder:
-      '<path d="M12 2.5L16.5 9.5L15 11.5L18 14L12 21.5L6 14L9 11.5L7.5 9.5L12 2.5Z" fill="#ff6a1a" fill-opacity="0.3" stroke="#ff6a1a" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<polygon points="12,9.5 14.5,14.5 12,18 9.5,14.5" fill="#ffd257"/>',
+      '<path d="M12.6 2.4C16 5.6 18 8.9 18 12.8A6 6 0 0 1 6 12.8C6 9.8 7.5 7.4 9.1 6C8.9 7.8 9.7 9 10.8 9.2C10.3 7 11.1 4.5 12.6 2.4Z" fill="#ff6a1a" fill-opacity="0.34" stroke="#ff7e33" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12.2 11C13.8 12.6 14.2 14.3 13.6 16C12.8 17 11 17 10.2 15.9C9.7 14.4 10.6 12.6 12.2 11Z" fill="#ffd257"/>',
 
     quench:
       '<path d="M12 2.5V21.5M3.8 7.2L20.2 16.8M20.2 7.2L3.8 16.8" stroke="#82e8ff" stroke-width="1.8" stroke-linecap="round"/>' +
-      '<polygon points="12,7.5 16,12 12,16.5 8,12" fill="#82e8ff" fill-opacity="0.28" stroke="#d9f9ff" stroke-width="1.3"/>',
+      '<circle cx="12" cy="12" r="3.4" fill="#82e8ff" fill-opacity="0.32" stroke="#d9f9ff" stroke-width="1.3"/>',
 
     voltaic:
-      '<polygon points="14,2 5.5,13 11.5,13 10,22 18.5,11 12.5,11" fill="#6be2ff" fill-opacity="0.32" stroke="#6be2ff" stroke-width="1.7" stroke-linejoin="round"/>',
+      '<path d="M14.2 2L5.5 13H11.5L9.8 22L18.5 11H12.5L14.2 2Z" fill="#6be2ff" fill-opacity="0.32" stroke="#6be2ff" stroke-width="1.7" stroke-linejoin="round"/>',
 
     corrode:
-      '<path d="M12 3L16 10.5A4.5 4.5 0 1 1 8 10.5L12 3Z" fill="#74b85c" fill-opacity="0.32" stroke="#74b85c" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<path d="M4.5 19.5H9.5L11 18L13 20.5L15 19.5H19.5" stroke="#a6e38c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      '<path d="M12 3C14.8 7 16.4 9.8 16.4 12.2A4.4 4.4 0 1 1 7.6 12.2C7.6 9.8 9.2 7 12 3Z" fill="#74b85c" fill-opacity="0.32" stroke="#74b85c" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M4.5 19.5C7 18.2 9.5 20.5 12 19.2C14.5 18 17 20.4 19.5 19.2" stroke="#a6e38c" stroke-width="1.6" stroke-linecap="round"/>',
 
     pitch:
-      '<path d="M12 3L15.5 9.8A3.8 3.8 0 1 1 8.5 9.8L12 3Z" fill="#8e7bb0" fill-opacity="0.45" stroke="#8e7bb0" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12 3C14.4 6.6 15.8 9 15.8 11.2A3.8 3.8 0 1 1 8.2 11.2C8.2 9 9.6 6.6 12 3Z" fill="#8e7bb0" fill-opacity="0.45" stroke="#8e7bb0" stroke-width="1.7" stroke-linejoin="round"/>' +
       '<ellipse cx="12" cy="19" rx="7.5" ry="2.4" fill="#6f5e8c" fill-opacity="0.45" stroke="#b09bd4" stroke-width="1.5"/>',
 
     // ------------------------------------------------------------------------
@@ -216,16 +216,16 @@
       '<path d="M8.5 15.5L16.5 7.5" stroke="#e03c45" stroke-width="2" stroke-linecap="round"/>',
 
     white_hot_steel:
-      '<polygon points="12,2.5 14,9 20.5,11 14,13 12,19.5 10,13 3.5,11 10,9" fill="#ff6a1a" fill-opacity="0.28" stroke="#f5d276" stroke-width="1.6" stroke-linejoin="round"/>' +
-      '<circle cx="12" cy="11" r="2" fill="#fff4c2"/>',
+      '<path d="M12 2.5C13.2 7.5 16.5 10.8 21.5 12C16.5 13.2 13.2 16.5 12 21.5C10.8 16.5 7.5 13.2 2.5 12C7.5 10.8 10.8 7.5 12 2.5Z" fill="#ff6a1a" fill-opacity="0.28" stroke="#f5d276" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<circle cx="12" cy="12" r="2.2" fill="#fff4c2"/>',
 
     vengeance_surge:
-      '<path d="M5 13L12 7L19 13M6.5 18.5L12 13.5L17.5 18.5" stroke="#e03c45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<path d="M4 5.5H20M10 3.5L12 7.5L14 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>',
+      '<path d="M5 13.5C7.5 10 9.8 8 12 6.8C14.2 8 16.5 10 19 13.5M6.5 18.8C8.6 16 10.4 14.4 12 13.5C13.6 14.4 15.4 16 17.5 18.8" stroke="#e03c45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M5 5.5H19" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
 
     shatter_resonance:
-      '<polygon points="12,7 16,12 12,17 8,12" fill="#ffb84d" fill-opacity="0.3" stroke="#ffb84d" stroke-width="1.6"/>' +
-      '<path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.5 5.5L7.5 7.5M16.5 16.5L18.5 18.5M18.5 5.5L16.5 7.5M7.5 16.5L5.5 18.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+      '<circle cx="12" cy="12" r="4.2" fill="#ffb84d" fill-opacity="0.3" stroke="#ffb84d" stroke-width="1.6"/>' +
+      '<path d="M12 2.5V5.5M12 18.5V21.5M2.5 12H5.5M18.5 12H21.5M5.5 5.5L7.8 7.8M16.2 16.2L18.5 18.5M18.5 5.5L16.2 7.8M7.8 16.2L5.5 18.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
 
     oathband_harmony:
       '<circle cx="9" cy="12" r="5" stroke="#9b59e8" stroke-width="1.8"/>' +
@@ -233,8 +233,8 @@
       '<line x1="12" y1="3.5" x2="12" y2="20.5" stroke="#f5d276" stroke-width="1.6" stroke-linecap="round"/>',
 
     static_momentum:
-      '<path d="M4 7L9 12L4 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<polygon points="16.5,3.5 10.5,12.5 14.5,12.5 13,20.5 20,11 15.5,11" fill="#6be2ff" fill-opacity="0.3" stroke="#6be2ff" stroke-width="1.6" stroke-linejoin="round"/>',
+      '<path d="M4 7.5C6.8 9.2 8.2 10.6 9.2 12C8.2 13.4 6.8 14.8 4 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M16.5 3.5L10.5 12.5H14.5L13 20.5L20 11H15.5L16.5 3.5Z" fill="#6be2ff" fill-opacity="0.3" stroke="#6be2ff" stroke-width="1.6" stroke-linejoin="round"/>',
 
     keen_distance:
       '<circle cx="17" cy="12" r="4.5" stroke="#9b59e8" stroke-width="1.6"/>' +
@@ -243,11 +243,11 @@
       '<path d="M11.5 9.5L14.5 12L11.5 14.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
 
     swift_temper:
-      '<path d="M3.5 7.5L8 12L3.5 16.5M9.5 7.5L14 12L9.5 16.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<polygon points="18.5,8 21.5,12 18.5,16 15.5,12" fill="#9b59e8" fill-opacity="0.35" stroke="#d5b3ff" stroke-width="1.5"/>',
+      '<path d="M3.5 7.5C6 9.2 7.5 10.6 8.5 12C7.5 13.4 6 14.8 3.5 16.5M9.5 7.5C12 9.2 13.5 10.6 14.5 12C13.5 13.4 12 14.8 9.5 16.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>' +
+      '<path d="M15.5 7.5C18 9.2 19.5 10.6 20.5 12C19.5 13.4 18 14.8 15.5 16.5" stroke="#c78fff" stroke-width="2" stroke-linecap="round"/>',
 
     unbroken_temper:
-      '<path d="M12 3L19 6V12C19 16.2 16 19 12 20.5C8 19 5 16.2 5 12V6L12 3Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12 3C15 4.4 17.4 5.2 19 5.6V12C19 16.2 16 19 12 20.5C8 19 5 16.2 5 12V5.6C6.6 5.2 9 4.4 12 3Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
       '<path d="M12 8.5V15.5M8.5 12H15.5" stroke="#2ec27e" stroke-width="2" stroke-linecap="round"/>',
 
     seismic_plunge:
@@ -256,8 +256,8 @@
       '<line x1="6" y1="18.5" x2="18" y2="18.5" stroke="#ffb84d" stroke-width="1.3"/>',
 
     second_quench:
-      '<polygon points="12,2.5 20,12 12,21.5 4,12" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<path d="M9.5 5.5L13 10.5L10.5 13.5L14 18.5" stroke="#f5d276" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="12" cy="12" r="8.2" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7"/>' +
+      '<path d="M10 4.5L13 10.2L10.5 13.5L14 19.5" stroke="#f5d276" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<path d="M17.5 4.5V8.5M15.5 6.5H19.5" stroke="#2ec27e" stroke-width="1.7" stroke-linecap="round"/>',
 
     iron_resolve:
@@ -417,8 +417,8 @@
       '<path d="M3.5 6.5L8.5 12L3.5 17.5M9.5 6.5L14.5 12L9.5 17.5M15.5 6.5L20.5 12L15.5 17.5" stroke="#6be2ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
 
     act_foes:
-      '<polygon points="8,4 13,12 8,20 3,12" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
-      '<polygon points="16,4 21,12 16,20 11,12" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+      '<path d="M4.5 19.5L18.5 5.5M15 4.5L19.5 9M4 16L8 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<path d="M19.5 19.5L5.5 5.5M9 4.5L4.5 9M20 16L16 20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
 
     act_options:
       '<line x1="4" y1="6.5" x2="20" y2="6.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
@@ -429,35 +429,36 @@
       '<circle cx="10.5" cy="17.5" r="2.2" fill="currentColor"/>',
 
     // ------------------------------------------------------------------------
-    // 11. STATS & OUTCOME CRESTS (10) — Strictly Geometric (ZERO Hearts/Skulls)
+    // 11. STATS & OUTCOME CRESTS (10) — Organic Forged Medieval Silhouettes
     // ------------------------------------------------------------------------
     stat_hp:
-      '<polygon points="12,2.5 21,12 12,21.5 3,12" fill="#2ec27e" fill-opacity="0.24" stroke="#2ec27e" stroke-width="1.8" stroke-linejoin="round"/>' +
-      '<path d="M12 7.5V16.5M7.5 12H16.5" stroke="#a6f5cf" stroke-width="2" stroke-linecap="round"/>',
+      '<path d="M12 2.8C15 4.2 17.5 5 19.2 5.4V11.8C19.2 16.3 16 19.4 12 21C8 19.4 4.8 16.3 4.8 11.8V5.4C6.5 5 9 4.2 12 2.8Z" fill="#2ec27e" fill-opacity="0.24" stroke="#42e098" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12 8V15.5M8.2 11.8H15.8" stroke="#a6f5cf" stroke-width="2" stroke-linecap="round"/>',
 
     stat_dps:
       '<path d="M4.5 19.5L18.5 5.5L20 4L14 6.5L6.5 14L4.5 19.5Z" fill="currentColor" fill-opacity="0.26" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
       '<path d="M5.5 13.5L10.5 18.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
 
     stat_crit:
-      '<polygon points="12,2 14.6,9.4 22,12 14.6,14.6 12,22 9.4,14.6 2,12 9.4,9.4" fill="#f5d276" fill-opacity="0.34" stroke="#f5d276" stroke-width="1.6" stroke-linejoin="round"/>',
+      '<path d="M12 2C13.3 7.6 16.4 10.7 22 12C16.4 13.3 13.3 16.4 12 22C10.7 16.4 7.6 13.3 2 12C7.6 10.7 10.7 7.6 12 2Z" fill="#f5d276" fill-opacity="0.34" stroke="#f5d276" stroke-width="1.6" stroke-linejoin="round"/>',
 
     stat_cd:
-      '<path d="M6.5 3.5H17.5L13 11.5V12.5L17.5 20.5H6.5L11 12.5V11.5L6.5 3.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M6.5 3.5H17.5C17 7.5 14.2 10.2 13 11.6V12.4C14.2 13.8 17 16.5 17.5 20.5H6.5C7 16.5 9.8 13.8 11 12.4V11.6C9.8 10.2 7 7.5 6.5 3.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>' +
       '<line x1="5" y1="3.5" x2="19" y2="3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
       '<line x1="5" y1="20.5" x2="19" y2="20.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
 
     stat_shard:
-      '<polygon points="12,2.5 18,9.5 15.5,20.5 8.5,20.5 6,9.5" fill="#6be2ff" fill-opacity="0.28" stroke="#6be2ff" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<line x1="12" y1="3" x2="12" y2="20" stroke="#d9f9ff" stroke-width="1.2"/>',
+      '<path d="M12.2 2.2C15.5 5.8 17.8 9.8 17.2 14.5C16.6 18.6 14.4 20.8 12 21.2C9.6 20.8 7.4 18.6 6.8 14.5C6.2 9.8 8.5 5.8 12.2 2.2Z" fill="#6be2ff" fill-opacity="0.28" stroke="#6be2ff" stroke-width="1.7" stroke-linejoin="round"/>' +
+      '<path d="M12 6.4C13.6 9.2 14.3 12.4 13.6 16.2L12 18L10.4 16.2C9.7 12.4 10.4 9.2 12 6.4Z" fill="#d9f9ff"/>',
 
     stat_gold:
-      '<polygon points="12,3 20,12 12,21 4,12" fill="#f5d276" fill-opacity="0.3" stroke="#f5d276" stroke-width="1.8" stroke-linejoin="round"/>' +
-      '<polygon points="12,7.5 15.5,12 12,16.5 8.5,12" fill="#fff0b3"/>',
+      '<circle cx="12" cy="12" r="8.2" fill="#f5d276" fill-opacity="0.28" stroke="#f5d276" stroke-width="1.8"/>' +
+      '<circle cx="12" cy="12" r="4.6" stroke="#fff0b3" stroke-width="1.3" stroke-dasharray="2.5 1.8"/>' +
+      '<circle cx="12" cy="12" r="1.8" fill="#fff0b3"/>',
 
     stat_curse:
-      '<polygon points="12,2.5 20,7 20,17 12,21.5 4,17 4,7" fill="#9b59e8" fill-opacity="0.24" stroke="#e03c45" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<path d="M12 5.5L9.5 11L14.5 13L11.5 18.5" stroke="#ff8fa3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
+      '<circle cx="12" cy="12" r="8.2" fill="#9b59e8" fill-opacity="0.24" stroke="#e03c45" stroke-width="1.7"/>' +
+      '<path d="M12 5L9.5 11L14.5 13L11.5 19" stroke="#ff8fa3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>',
 
     stat_shattered_blade:
       '<path d="M12 2.5L14.5 6.5L13.5 10.5L10.5 9L10 6.5L12 2.5Z" fill="currentColor" fill-opacity="0.26" stroke="#e03c45" stroke-width="1.6" stroke-linejoin="round"/>' +
@@ -466,8 +467,8 @@
       '<path d="M5 10.5L8 11.5M19 11L16 12" stroke="#ffb84d" stroke-width="1.5" stroke-linecap="round"/>',
 
     stat_broken_seal:
-      '<polygon points="12,3 19.5,7.5 19.5,16.5 12,21 4.5,16.5 4.5,7.5" fill="#f5d276" fill-opacity="0.22" stroke="#f5d276" stroke-width="1.7" stroke-linejoin="round"/>' +
-      '<polygon points="12,7 14,10.8 18,12 14,13.2 12,17 10,13.2 6,12 10,10.8" fill="#fff0b3"/>',
+      '<circle cx="12" cy="12" r="8.2" fill="#f5d276" fill-opacity="0.22" stroke="#f5d276" stroke-width="1.7"/>' +
+      '<path d="M12 6.5C13 9.8 14.2 11 17.5 12C14.2 13 13 14.2 12 17.5C11 14.2 9.8 13 6.5 12C9.8 11 11 9.8 12 6.5Z" fill="#fff0b3"/>',
 
     stat_timer:
       '<circle cx="12" cy="13" r="7.5" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.8"/>' +
@@ -475,7 +476,7 @@
   };
 
   var FALLBACK_PATH =
-    '<polygon points="12,3 21,12 12,21 3,12" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>';
+    '<circle cx="12" cy="12" r="7.5" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.8"/>';
 
   var KEYS = Object.keys(PATHS);
 

@@ -485,45 +485,44 @@
       });
     });
 
-    // 1-way iron-bracketed platform tile (16x16) with underside shadow
+    // 1-way weathered gothic timber & arched-iron catwalk tile (16x16)
     var platform = makeSprite(16, 16, function (ctx, w, h, p) {
-      var woodDark = '#2b201b';
-      var woodMid = '#523c31';
-      var woodHi = '#7a5c4a';
-      var ironDark = '#2a303d';
-      var ironMid = '#566275';
-      var ironHi = '#98a7bd';
-      var underShadow = 'rgba(5,7,14,0.52)';
+      var woodDark = '#241a16';
+      var woodMid = '#4c372c';
+      var woodHi = '#735544';
+      var woodSpec = '#8f6c56';
+      var ironDark = '#1d222e';
+      var ironMid = '#434d61';
+      var ironHi = '#7c8ba6';
+      var underShadow = 'rgba(5,7,14,0.48)';
 
-      // Top outline & deck
+      // Weathered uneven plank deck
       p.hline(0, 0, 16, OUTLINE);
       p.hline(0, 1, 16, woodHi);
       p.hline(0, 2, 16, woodMid);
       p.hline(0, 3, 16, woodDark);
       p.hline(0, 4, 16, OUTLINE);
+      // Irregular wood grain & plank seam
+      p.px(2, 1, woodSpec); p.px(3, 1, woodSpec); p.px(9, 1, woodSpec); p.px(12, 1, woodMid);
+      p.px(6, 1, woodDark); p.px(6, 2, woodDark); p.px(6, 3, OUTLINE);
+      p.px(11, 2, woodDark); p.px(4, 2, woodHi);
 
-      // Subtle 2px underside contact shadow strip beneath deck
+      // Soft underside shadow
       ctx.fillStyle = underShadow;
       ctx.fillRect(0, 5, 16, 2);
 
-      // Iron end-caps & rivets
-      p.rect(0, 1, 3, 3, ironMid);
-      p.rect(13, 1, 3, 3, ironMid);
-      p.px(1, 1, ironHi); p.px(14, 1, ironHi);
-      p.px(1, 3, ironDark); p.px(14, 3, ironDark);
-      p.px(7, 2, ironHi); p.px(8, 2, ironDark);
-
-      // Diagonal wrought-iron support brackets underneath
-      p.line(1, 5, 5, 9, ironDark);
-      p.line(2, 5, 5, 8, ironMid);
-      p.px(2, 5, ironHi);
-      p.line(14, 5, 10, 9, ironDark);
-      p.line(13, 5, 10, 8, ironMid);
-      p.px(13, 5, ironHi);
-      p.hline(0, 5, 16, OUTLINE);
-      p.px(2, 5, ironHi); p.px(13, 5, ironHi);
-      p.vline(1, 5, 5, ironDark);
-      p.vline(14, 5, 5, ironDark);
+      // Forged iron strap band & curved arch rib (no sharp repeating sawtooth teeth)
+      p.rect(0, 1, 2, 3, ironMid);
+      p.px(0, 1, ironHi);
+      p.rect(14, 1, 2, 3, ironDark);
+      p.px(15, 2, ironMid);
+      // Gentle curved underside iron arch
+      p.px(0, 5, ironDark); p.px(0, 6, ironDark); p.px(0, 7, OUTLINE);
+      p.px(1, 5, ironMid); p.px(1, 6, ironDark);
+      p.px(2, 5, ironHi); p.px(3, 5, ironDark);
+      p.px(12, 5, ironDark); p.px(13, 5, ironMid);
+      p.px(14, 5, ironDark); p.px(14, 6, ironDark);
+      p.px(15, 5, ironDark); p.px(15, 6, ironDark); p.px(15, 7, OUTLINE);
     });
 
     // Breakable cracked plunge-floor tile (16x16 with glowing fracture pixels)

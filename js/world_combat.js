@@ -1299,15 +1299,17 @@
       var enemySpawns = [];
 
       if (archetype === 0) {
-        // 0: dual_route — Upper rafter bridge + lower hall with interior Smashable Door
+        // 0: dual_route — Stepped dais hall + upper timber catwalk + interior Smashable Door
+        this._fillTiles(world, rx + 2, floorRow - 1, 3, 1, T_SOLID);
         this._fillTiles(world, rx + 3, floorRow - 3, 4, 1, T_PLATFORM);
         this._fillTiles(world, rx + 6, floorRow - 6, 12, 1, T_PLATFORM);
         this._fillTiles(world, rx + 17, floorRow - 3, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 19, floorRow - 1, 3, 1, T_SOLID);
         this._fillTiles(world, rx + 12, floorRow - 6, 1, 3, T_SOLID);
         this._addDoor(rx + 12, floorRow, rIdx, 'wood_iron');
         anchors.virtue = { x: (rx + 12) * TILE, y: (floorRow - 6) * TILE };
-        anchors.shrine = { x: (rx + 18) * TILE, y: floorRow * TILE };
-        anchors.lore = { x: (rx + 6) * TILE, y: floorRow * TILE };
+        anchors.shrine = { x: (rx + 17) * TILE, y: floorRow * TILE };
+        anchors.lore = { x: (rx + 7) * TILE, y: floorRow * TILE };
         enemySpawns = [
           { x: (rx + 7) * TILE, y: floorRow * TILE, elevated: false },
           { x: (rx + 15) * TILE, y: floorRow * TILE, elevated: false },
@@ -1316,11 +1318,12 @@
           { x: (rx + 19) * TILE, y: (floorRow - 3) * TILE, elevated: true }
         ];
       } else if (archetype === 1) {
-        // 1: wall_shaft — 4T vertical wall-jump shaft + flanking ledges + high Virtue balcony
-        this._fillTiles(world, rx + 8, floorRow - 8, 1, 5, T_SOLID);
-        this._fillTiles(world, rx + 13, floorRow - 8, 1, 5, T_SOLID);
-        this._fillTiles(world, rx + 3, floorRow - 3, 5, 1, T_PLATFORM);
-        this._fillTiles(world, rx + 14, floorRow - 4, 6, 1, T_PLATFORM);
+        // 1: wall_shaft — Sturdy 2T gothic masonry buttress shaft + flanking ledges + high Power Scroll balcony
+        this._fillTiles(world, rx + 7, floorRow - 8, 2, 5, T_SOLID);
+        this._fillTiles(world, rx + 13, floorRow - 8, 2, 5, T_SOLID);
+        this._fillTiles(world, rx + 2, floorRow - 1, 2, 1, T_SOLID);
+        this._fillTiles(world, rx + 3, floorRow - 3, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 15, floorRow - 4, 5, 1, T_PLATFORM);
         this._fillTiles(world, rx + 7, floorRow - 9, 8, 1, T_PLATFORM);
         anchors.virtue = { x: (rx + 11) * TILE, y: (floorRow - 9) * TILE };
         anchors.shrine = { x: (rx + 17) * TILE, y: (floorRow - 4) * TILE };
@@ -1333,9 +1336,11 @@
           { x: (rx + 12) * TILE, y: (floorRow - 9) * TILE, elevated: true }
         ];
       } else if (archetype === 2) {
-        // 2: hazard_basin — Recessed Water Pool (or Rain Puddle) or Spike Pit + overhead bridge
-        this._fillTiles(world, rx + 3, floorRow - 2, 4, 2, T_SOLID);
-        this._fillTiles(world, rx + 16, floorRow - 2, 4, 2, T_SOLID);
+        // 2: hazard_basin — Stepped stone stairs flanking Water Pool or Spike Pit + overhead bridge
+        this._fillTiles(world, rx + 2, floorRow - 1, 6, 1, T_SOLID);
+        this._fillTiles(world, rx + 3, floorRow - 2, 4, 1, T_SOLID);
+        this._fillTiles(world, rx + 15, floorRow - 1, 6, 1, T_SOLID);
+        this._fillTiles(world, rx + 16, floorRow - 2, 4, 1, T_SOLID);
         this._fillTiles(world, rx + 8, floorRow - 5, 7, 1, T_PLATFORM);
         var useWater = biome.hasWater || (biome.ambientType === 'rain' && rng() < 0.45);
         if (useWater) {
@@ -1453,8 +1458,8 @@
           kind: 'virtue_pick',
           x: anchors.virtue.x,
           y: anchors.virtue.y,
-          label: 'VIRTUE',
-          sublabel: 'Temper / Acuity / Bastion',
+          label: 'POWER SCROLL',
+          sublabel: 'Fury / Craft / Guard',
           used: false
         });
       }
@@ -2813,9 +2818,9 @@
         p.wallCoyoteTimer = 0;
         p.jumpCutDone = false;
         p.facing = -activeWallDir;
-        p.vx = -activeWallDir * 350;
-        p.vy = -530;
-        p.wallJumpLock = 0.12;
+        p.vx = -activeWallDir * 395;
+        p.vy = -575;
+        p.wallJumpLock = 0.11;
         p.afterWallTimer = 1.6;
         p.jumpsLeft = 1;
         p.spinTimer = 0.22;
@@ -2829,7 +2834,7 @@
         p.coyoteTimer = 0;
         p.jumpCutDone = false;
         p.onGround = false;
-        p.vy = -560;
+        p.vy = -615;
         p.jumpsLeft = 1;
         p.squashX = 0.78;
         p.squashY = 1.28;
@@ -2839,7 +2844,7 @@
         // Double Spin-Jump
         p.jumpBuffer = 0;
         p.jumpCutDone = false;
-        p.vy = -515;
+        p.vy = -560;
         p.jumpsLeft--;
         p.spinTimer = 0.28;
         p.squashX = 0.74;
@@ -2850,8 +2855,8 @@
     }
 
     // Variable Jump Height: releasing Jump early cuts upward momentum for surgical Dead Cells short-hops!
-    if (!inp.jump && !p.onGround && p.vy < -210 && !p.jumpCutDone && p.wallJumpLock <= 0) {
-      p.vy *= 0.56;
+    if (!inp.jump && !p.onGround && p.vy < -220 && !p.jumpCutDone && p.wallJumpLock <= 0) {
+      p.vy *= 0.54;
       p.jumpCutDone = true;
     }
 
@@ -2875,18 +2880,18 @@
       this._updatePlayerAttack(dt);
     }
 
-    // Horizontal Movement (boosted +32% during Dead Cells Speed Boost!)
+    // Horizontal Movement (snappy Dead Cells acceleration + +32% Speed Boost!)
     if (p.wallJumpLock <= 0 && p.staggerTimer <= 0) {
       var spdMult = p.speedBoostTimer > 0 ? 1.32 : 1.0;
-      var accel = (p.onGround ? 2800 : 2000) * spdMult;
-      var decel = p.onGround ? 2600 : 900;
-      var maxSpd = (p.attackSlot ? 140 : 325) * spdMult;
+      var accel = (p.onGround ? 4200 : 2950) * spdMult;
+      var decel = p.onGround ? 3400 : 1050;
+      var maxSpd = (p.attackSlot ? 175 : 385) * spdMult;
       if (Math.abs(moveX) > 0.1) {
         if (!p.attackSlot) p.facing = moveX > 0 ? 1 : -1;
         p.vx = clamp(p.vx + moveX * accel * dt, -maxSpd, maxSpd);
         // Subtle kinetic floor dust puffs kicking off flagstones while sprinting
-        if (p.onGround && Math.abs(p.vx) > 220 && Math.random() < (p.speedBoostTimer > 0 ? 0.34 : 0.16)) {
-          this._spawnSparks(p.x + p.w * 0.5 - p.facing * 6, p.y + p.h - 2, 1, p.speedBoostTimer > 0 ? '#78ecff' : '#8e99ad', -p.facing * 55, -26);
+        if (p.onGround && Math.abs(p.vx) > 250 && Math.random() < (p.speedBoostTimer > 0 ? 0.36 : 0.18)) {
+          this._spawnSparks(p.x + p.w * 0.5 - p.facing * 6, p.y + p.h - 2, 1, p.speedBoostTimer > 0 ? '#78ecff' : '#8e99ad', -p.facing * 65, -28);
         }
       } else {
         var stepDec = decel * dt;
@@ -2895,16 +2900,16 @@
       }
     }
 
-    // Gravity
-    var grav = 1550;
-    p.vy = Math.min(720, p.vy + grav * dt);
+    // Tight Dead Cells Gravity (crisp, non-floaty arcs)
+    var grav = 1780;
+    p.vy = Math.min(840, p.vy + grav * dt);
 
     // Move & Collide
     this._moveAndCollidePlayer(dt, false, false);
 
     // Landing squash & stone dust + land foley
     if (p.onGround && !p.wasOnGround && p.prevVy > 95) {
-      var landK = clamp(p.prevVy / 720, 0.22, 1.0);
+      var landK = clamp(p.prevVy / 780, 0.22, 1.0);
       p.squashX = 1 + 0.34 * landK;
       p.squashY = 1 - 0.30 * landK;
       this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, Math.round(4 + 4 * landK), '#9aa4b8', 0, -50 * landK);
@@ -2954,15 +2959,15 @@
       } else {
         var targetAng;
         if (!p.onGround) {
-          targetAng = p.vy < 0 ? (p.facing * 0.28 + (p.vx / 450) * 0.16) : (p.facing * 0.50 + (p.vx / 450) * 0.14);
+          targetAng = p.vy < 0 ? (p.facing * 0.28 + (p.vx / 480) * 0.16) : (p.facing * 0.50 + (p.vx / 480) * 0.14);
         } else if (Math.abs(p.vx) > 25) {
-          var leanCap = p.speedBoostTimer > 0 ? 0.62 : 0.44;
-          targetAng = clamp((p.vx / 325) * leanCap, -leanCap, leanCap);
+          var leanCap = p.speedBoostTimer > 0 ? 0.64 : 0.46;
+          targetAng = clamp((p.vx / 385) * leanCap, -leanCap, leanCap);
         } else {
           // Commanding ready-stance hover poise (never stiff 0° fence-post!)
           targetAng = p.facing * 0.20 + Math.sin(this.time * 2.4) * 0.04;
         }
-        p.bladeAngle = lerp(p.bladeAngle, targetAng, Math.min(1, dt * 14));
+        p.bladeAngle = lerp(p.bladeAngle, targetAng, Math.min(1, dt * 15));
       }
     }
     p.angle = p.bladeAngle;
@@ -2982,18 +2987,40 @@
     var p = this.player;
     var world = this.world;
 
-    // Horizontal
+    // Horizontal + Dead Cells Auto Ledge-Mantle (vaults cleanly over step-lips up to 18px)
     p.x += p.vx * dt;
     p.x = clamp(p.x, TILE * 2, world.width - TILE * 2 - p.w);
     if (p.vx > 0) {
-      if (this._isSolidAt(p.x + p.w, p.y + 4) || this._isSolidAt(p.x + p.w, p.y + p.h - 4)) {
-        p.x = Math.floor((p.x + p.w) / TILE) * TILE - p.w - 0.01;
-        p.vx = 0;
+      var hitTopR = this._isSolidAt(p.x + p.w, p.y + 4);
+      var hitBotR = this._isSolidAt(p.x + p.w, p.y + p.h - 4);
+      if (hitTopR || hitBotR) {
+        var ledgeRowR = Math.floor((p.y + p.h - 4) / TILE);
+        var ledgeTopYR = ledgeRowR * TILE;
+        var stepDiffR = (p.y + p.h) - ledgeTopYR;
+        if (!isPlunge && !hitTopR && hitBotR && stepDiffR > 0 && stepDiffR <= 18 &&
+            !this._isSolidAt(p.x + p.w + 2, ledgeTopYR - 4) && !this._isSolidAt(p.x + p.w + 2, ledgeTopYR - p.h + 4)) {
+          p.y = ledgeTopYR - p.h - 0.01;
+          if (p.vy > 0) p.vy = 0;
+        } else {
+          p.x = Math.floor((p.x + p.w) / TILE) * TILE - p.w - 0.01;
+          p.vx = 0;
+        }
       }
     } else if (p.vx < 0) {
-      if (this._isSolidAt(p.x, p.y + 4) || this._isSolidAt(p.x, p.y + p.h - 4)) {
-        p.x = (Math.floor(p.x / TILE) + 1) * TILE + 0.01;
-        p.vx = 0;
+      var hitTopL = this._isSolidAt(p.x, p.y + 4);
+      var hitBotL = this._isSolidAt(p.x, p.y + p.h - 4);
+      if (hitTopL || hitBotL) {
+        var ledgeRowL = Math.floor((p.y + p.h - 4) / TILE);
+        var ledgeTopYL = ledgeRowL * TILE;
+        var stepDiffL = (p.y + p.h) - ledgeTopYL;
+        if (!isPlunge && !hitTopL && hitBotL && stepDiffL > 0 && stepDiffL <= 18 &&
+            !this._isSolidAt(p.x - 2, ledgeTopYL - 4) && !this._isSolidAt(p.x - 2, ledgeTopYL - p.h + 4)) {
+          p.y = ledgeTopYL - p.h - 0.01;
+          if (p.vy > 0) p.vy = 0;
+        } else {
+          p.x = (Math.floor(p.x / TILE) + 1) * TILE + 0.01;
+          p.vx = 0;
+        }
       }
     }
 
@@ -3372,6 +3399,37 @@
     var step = combo[idx];
     var anim = this._getStepAnim(step, idx);
     var speedMult = p.vengeanceTimer > 0 ? 1.35 : 1.0;
+
+    // Dead Cells Melee Target-Magnetism Lunge: snaps smoothly toward nearby foe in front
+    var pcx = p.x + p.w * 0.5;
+    var pcy = p.y + p.h * 0.5;
+    var bestTarget = null;
+    var bestDist = 96;
+    var candidates = this.enemies ? this.enemies.slice() : [];
+    if (this.boss && !this.boss.dead) candidates.push(this.boss);
+    for (var ci = 0; ci < candidates.length; ci++) {
+      var cand = candidates[ci];
+      if (!cand || cand.dead || cand.hp <= 0) continue;
+      var dx = (cand.x + (cand.w || 28) * 0.5) - pcx;
+      var dy = Math.abs((cand.y + (cand.h || 36) * 0.5) - pcy);
+      if (dy > 52) continue;
+      var adx = Math.abs(dx);
+      // Prefer targets in facing direction, or very close behind (< 36px)
+      if ((dx * p.facing >= -12 || adx < 36) && adx < bestDist) {
+        bestDist = adx;
+        bestTarget = cand;
+      }
+    }
+    if (bestTarget) {
+      var tdx = (bestTarget.x + (bestTarget.w || 28) * 0.5) - pcx;
+      if (Math.abs(tdx) > 10) p.facing = tdx > 0 ? 1 : -1;
+      if (Math.abs(tdx) > 28) {
+        p.vx = p.facing * clamp(Math.abs(tdx) * 4.8, 170, 340);
+      }
+    } else if (p.onGround) {
+      // Crisp micro-step forward even on empty swings for weighty blade momentum
+      p.vx = p.facing * Math.max(Math.abs(p.vx), 125);
+    }
 
     p.attackSlot = 'primary';
     p.attackPhase = 'startup';
@@ -4092,6 +4150,12 @@
         var z = brittleShatter ? 1.065 : (isCrit ? 1.045 : 1.04);
         this.camera.zoom = Math.max(this.camera.zoom || 1.0, z);
       }
+    }
+    if (this.camera) {
+      var kickDir = hit.knockX ? Math.sign(hit.knockX) : (this.player ? this.player.facing : 1);
+      var kickMag = brittleShatter ? 11 : (isCrit ? 8 : (hit.isFinisher ? 7 : 3.5));
+      this.camera.kickX = kickDir * kickMag;
+      this.camera.kickY = (isCrit || hit.isFinisher) ? -2.5 : -1.0;
     }
     var shakeAmt = (isCrit ? 7 : 3) + (hit.isFinisher ? 3 : 0);
     this.screenShake = Math.max(this.screenShake, shakeAmt);
@@ -6409,7 +6473,8 @@
         p.hp = Math.min(p.maxHp, p.hp + Math.max(14, p.maxHp - oldMax));
         if (modal && modal.interactable) modal.interactable.used = true;
         this._sfx('virtue');
-        this._emit('toast', { text: v.toUpperCase() + ' ' + p.virtues[v], kind: 'virtue' });
+        var vName = v === 'temper' ? 'FURY' : (v === 'acuity' ? 'CRAFT' : 'GUARD');
+        this._emit('toast', { text: vName + ' ' + p.virtues[v], kind: 'virtue' });
         this._emit('save_request', { reason: 'virtue_pick' });
       }
       return;
@@ -6586,13 +6651,15 @@
   GameEngine.prototype._updateCamera = function (dt) {
     var p = this.player;
     var w = this.world;
-    var lookAhead = p.facing * 75;
+    var lookAhead = p.facing * 82;
+    this.camera.kickX = lerp(this.camera.kickX || 0, 0, Math.min(1, dt * 15));
+    this.camera.kickY = lerp(this.camera.kickY || 0, 0, Math.min(1, dt * 15));
     var tx = clamp(p.x + p.w * 0.5 + lookAhead - this.camera.w * 0.5, 0, Math.max(0, w.width - this.camera.w));
     var ty = clamp(p.y + p.h * 0.5 - this.camera.h * 0.54, 0, Math.max(0, w.height - this.camera.h));
     this.camera.tx = tx;
     this.camera.ty = ty;
-    this.camera.x = lerp(this.camera.x, tx, Math.min(1, dt * 8.5));
-    this.camera.y = lerp(this.camera.y, ty, Math.min(1, dt * 7.5));
+    this.camera.x = clamp(lerp(this.camera.x, tx, Math.min(1, dt * 9.5)) + this.camera.kickX, 0, Math.max(0, w.width - this.camera.w));
+    this.camera.y = clamp(lerp(this.camera.y, ty, Math.min(1, dt * 8.2)) + this.camera.kickY, 0, Math.max(0, w.height - this.camera.h));
   };
 
   GameEngine.prototype.getState = function () {
