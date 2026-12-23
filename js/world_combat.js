@@ -4476,23 +4476,27 @@
       this._sfx('virtue');
     }
 
-    // Dead Cells Rapid-Kill Speed Boost (5 rapid kills -> +32% speed + speed_boost SFX!)
-    p.rapidKillWindow = 5.5;
+    // Dead Cells Rapid-Kill Speed Boost (4 rapid kills -> +32% speed + speed_boost SFX!)
+    p.rapidKillWindow = 6.0;
     p.rapidKillCount = (p.rapidKillCount || 0) + 1;
-    if (p.rapidKillCount >= 5) {
+    if (p.rapidKillCount >= 4) {
       var wasActive = p.speedBoostTimer > 0;
-      p.speedBoostTimer = 6.5;
+      p.speedBoostTimer = 6.8;
       if (!wasActive) {
         this._addFloatingText(p.x + p.w * 0.5, p.y - 26, 'SPEED BOOST', '#5cecff', true);
         this._sfx('speed_boost');
       }
     }
 
+    // Crisp kill confirmation pop (hitstop + micro-zoom) on every enemy defeat
     if (target.isElite) {
-      this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.045);
-      this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
-      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.07);
+      this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.048);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.078);
+      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.075);
       this._addFloatingText(cx, cy - 18, 'ELITE!', '#ff5c72', true);
+    } else {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.032);
     }
 
     if (p.curseKills > 0) {

@@ -1918,7 +1918,13 @@
             const touchVisible = this.dom.touchControls && !this.dom.touchControls.classList.contains('hidden');
             if (payload.kind === 'relic_pickup' && payload.offer) {
               this.dom.hudInteractBanner.classList.add('hidden');
-              this._showCompareTray(payload);
+              const pLive = this.engine && this.engine.player;
+              const inCombatAction = !!(pLive && (pLive.attackTimer > 0 || pLive.dodgeTimer > 0));
+              if (inCombatAction) {
+                this._hideCompareTray();
+              } else {
+                this._showCompareTray(payload);
+              }
             } else {
               this._hideCompareTray();
               if (touchVisible) {
