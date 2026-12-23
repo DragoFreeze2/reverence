@@ -2155,7 +2155,7 @@
     this.mode = 'boss';
     this.fromBoss = true;
     this.runStats.flawlessBoss = true;
-    this.bossIntroTimer = 0.8;
+    this.bossIntroTimer = 0.25;
     this._setAmbient(parentBiome.ambientType || 'belfry', 0.95);
 
     var cols = bDef.id === 'astral_bell_heart' ? 48 : (bDef.id === 'tolling_belfry' ? 44 : 46);
@@ -2228,7 +2228,7 @@
       id: bDef.id,
       name: bDef.name,
       subtitle: bDef.subtitle || '',
-      x: (cols - 12) * TILE,
+      x: (cols - 16) * TILE,
       y: homeY,
       w: bSize,
       h: bSize,
@@ -2243,7 +2243,7 @@
       patterns: Array.isArray(bDef.patterns) && bDef.patterns.length ? bDef.patterns : ['pendulum_sweep', 'bell_slam_wave', 'sonic_rings', 'clapper_rain'],
       patternIndex: 0,
       state: 'idle', // 'idle' | 'telegraph' | 'attack' | 'recover'
-      stateTimer: 0.35,
+      stateTimer: 0.25,
       activePattern: null,
       telegraphTimer: 0,
       telegraphMax: 0.50,
@@ -6752,7 +6752,7 @@
   // Spatial Queries, Room Discovery, Camera & State Export
   // --------------------------------------------------------------------------
   GameEngine.prototype._tileAt = function (c, r) {
-    if (!this.world || r < 0 || r >= this.world.rows || c < 0 || c >= this.world.cols) return T_SOLID;
+    if (!this.world || !(r >= 0 && r < this.world.rows && c >= 0 && c < this.world.cols)) return T_SOLID;
     return this.world.tiles[r][c];
   };
 
@@ -6795,6 +6795,20 @@
       this.camera.ty = dty;
       this.camera.x = lerp(this.camera.x, dtx, Math.min(1, dt * 6.5));
       this.camera.y = lerp(this.camera.y, dty, Math.min(1, dt * 6.5));
+      return;
+    }
+    if (this.boss && !this.boss.dead && this.boss.hp > 0) {
+      this.camera.kickX = lerp(this.camera.kickX || 0, 0, Math.min(1, dt * 15));
+      this.camera.kickY = lerp(this.camera.kickY || 0, 0, Math.min(1, dt * 15));
+      var pcxB = p.x + p.w * 0.5;
+      var bcxB = this.boss.x + (this.boss.w || 96) * 0.5;
+      var midX = pcxB * 0.54 + bcxB * 0.46;
+      var btx = clamp(midX - this.camera.w * 0.46, 0, Math.max(0, w.width - this.camera.w));
+      var bty = clamp(p.y + p.h * 0.5 - this.camera.h * 0.56, 0, Math.max(0, w.height - this.camera.h));
+      this.camera.tx = btx;
+      this.camera.ty = bty;
+      this.camera.x = clamp(lerp(this.camera.x, btx, Math.min(1, dt * 7.5)) + this.camera.kickX, 0, Math.max(0, w.width - this.camera.w));
+      this.camera.y = clamp(lerp(this.camera.y, bty, Math.min(1, dt * 7.0)) + this.camera.kickY, 0, Math.max(0, w.height - this.camera.h));
       return;
     }
     var lookAhead = p.facing * 82;
