@@ -2875,8 +2875,13 @@
       }
       this._moveAndCollidePlayer(dt, false, true);
       if (p.dashTimer <= 0) {
-        p.vx *= 0.42;
-        p.state = p.onGround ? 'MOVE' : 'AIR_FALL';
+        var ceilingAbove = this._isSolidAt(p.x + 3, p.y + 4) || this._isSolidAt(p.x + p.w - 3, p.y + 4);
+        if (ceilingAbove && Math.abs(p.vx) > 10) {
+          p.dashTimer = 0.04;
+        } else {
+          p.vx *= 0.42;
+          p.state = p.onGround ? 'MOVE' : 'AIR_FALL';
+        }
       }
       return;
     }
@@ -3125,8 +3130,9 @@
     // Horizontal + Dead Cells Auto Ledge-Mantle (vaults cleanly over step-lips up to 18px)
     p.x += p.vx * dt;
     p.x = clamp(p.x, TILE * 2, world.width - TILE * 2 - p.w);
+    var probeTopY = isDash ? (p.y + p.h - 20) : (p.y + 4);
     if (p.vx > 0) {
-      var hitTopR = this._isSolidAt(p.x + p.w, p.y + 4);
+      var hitTopR = this._isSolidAt(p.x + p.w, probeTopY);
       var hitBotR = this._isSolidAt(p.x + p.w, p.y + p.h - 4);
       if (hitTopR || hitBotR) {
         var ledgeRowR = Math.floor((p.y + p.h - 4) / TILE);
@@ -3142,7 +3148,7 @@
         }
       }
     } else if (p.vx < 0) {
-      var hitTopL = this._isSolidAt(p.x, p.y + 4);
+      var hitTopL = this._isSolidAt(p.x, probeTopY);
       var hitBotL = this._isSolidAt(p.x, p.y + p.h - 4);
       if (hitTopL || hitBotL) {
         var ledgeRowL = Math.floor((p.y + p.h - 4) / TILE);
