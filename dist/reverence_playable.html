@@ -14869,7 +14869,7 @@ body.layout-editing .le-selected {
       return;
     }
 
-    // Active Plunge-Strike update (Dead Cells Ground Smash)
+    // Active Plunge-Strike update (Momentum-scaled downward blade impale)
     if (p.state === 'PLUNGE_SLAM') {
       p.isPlunging = true;
       p.bladeAngle = Math.PI;
@@ -14884,14 +14884,53 @@ body.layout-editing .le-selected {
         p.squashY = 1.24;
         return;
       }
+      var prevPlungeY = p.y;
       p.vx *= 0.85;
-      p.vy = 980;
-      p.squashX = 0.72;
-      p.squashY = 1.38;
+      // Build real downward momentum the further you fall (620 -> 1480 px/s)
+      p.vy = Math.min(1480, Math.max(620, (p.vy || 620) + 2100 * dt));
+      var fallDist = Math.max(0, p.y - (p.plungeStartY != null ? p.plungeStartY : p.y));
+      p.squashX = clamp(0.76 - fallDist * 0.00025, 0.62, 0.76);
+      p.squashY = clamp(1.30 + fallDist * 0.00055, 1.30, 1.56);
       if (Math.random() < 0.85) {
-        this._spawnSparks(p.x + p.w * 0.5 + (Math.random() * 10 - 5), p.y + 4, 1, '#d8f3ff', 0, -240);
+        var streakCol = fallDist >= 200 ? '#ffd86b' : '#d8f3ff';
+        this._spawnSparks(p.x + p.w * 0.5 + (Math.random() * 10 - 5), p.y + 4, fallDist >= 200 ? 2 : 1, streakCol, 0, -240 - Math.min(200, fallDist * 0.4));
       }
       this._moveAndCollidePlayer(dt, true, false);
+
+      // Pierce & impale enemies directly along the falling sword's sweep path!
+      var sweepTop = Math.min(prevPlungeY, p.y) - 2;
+      var sweepBot = Math.max(prevPlungeY, p.y) + p.h + 6;
+      var sweepX = p.x - 6;
+      var sweepW = p.w + 12;
+      var sweepH = sweepBot - sweepTop;
+      var curFallDist = Math.max(0, p.y - (p.plungeStartY != null ? p.plungeStartY : p.y));
+      var targetsDown = this._getAllTargets();
+      if (!p.plungeHitIds) p.plungeHitIds = {};
+      for (var pi = 0; pi < targetsDown.length; pi++) {
+        var pt = targetsDown[pi];
+        if (!pt || pt.dead || p.plungeHitIds[pt.uid]) continue;
+        if (rectOverlap(sweepX, sweepTop, sweepW, sweepH, pt.x, pt.y, pt.w, pt.h)) {
+          p.plungeHitIds[pt.uid] = true;
+          var momMult = clamp(0.42 + (curFallDist / 190) * 0.95, 0.45, 2.8);
+          if (this._hasPerk('seismic_plunge')) momMult *= 1.25;
+          var pierceDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * momMult);
+          var isHighDive = curFallDist >= 200;
+          this._applyHitToTarget(pt, {
+            baseDamage: pierceDmg,
+            virtues: ['bastion', 'temper'],
+            gear: p.primary,
+            isHeavy: curFallDist >= 110,
+            isCrit: isHighDive,
+            breaksShield: curFallDist >= 110,
+            status: curFallDist >= 140 ? { type: 'fracture', stacks: curFallDist >= 260 ? 2 : 1 } : null,
+            stagger: clamp(0.35 + curFallDist / 240, 0.35, 1.85),
+            knockX: Math.sign((pt.x + pt.w * 0.5) - (p.x + p.w * 0.5) || p.facing) * (100 + Math.min(180, curFallDist * 0.42))
+          });
+          this._spawnSparks(pt.x + pt.w * 0.5, pt.y + pt.h * 0.4, isHighDive ? 14 : 8, isHighDive ? '#ffd86b' : '#e8f4ff', 0, -140);
+          this.hitstopTimer = Math.max(this.hitstopTimer, isHighDive ? 0.048 : 0.024);
+        }
+      }
+
       if (p.onGround) {
         this._onPlungeLand();
       }
@@ -14910,6 +14949,8 @@ body.layout-editing .le-selected {
       p.state = 'PLUNGE_SLAM';
       p.isPlunging = true;
       p.plungeWindup = 0.065;
+      p.plungeStartY = p.y;
+      p.plungeHitIds = {};
       p.bladeAngle = Math.PI;
       p.angle = Math.PI;
       p.spinTimer = 0;
@@ -15381,79 +15422,73 @@ body.layout-editing .le-selected {
 
   GameEngine.prototype._onPlungeLand = function () {
     var p = this.player;
+    var fallDist = Math.max(0, p.y - (p.plungeStartY != null ? p.plungeStartY : p.y));
+    var intensity = clamp(fallDist / 240, 0.22, 1.35);
     p.state = 'IDLE_HOVER';
     p.isPlunging = false;
     p.plungeWindup = 0;
     p.bladeAngle = 0;
     p.angle = 0;
-    p.squashX = 1.46;
-    p.squashY = 0.60;
-    p.recoilY = 5;
-    var radius = this._hasPerk('seismic_plunge') ? 220 : 148;
-    var baseDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * 1.65);
+    p.squashX = 1.18 + 0.28 * Math.min(1, intensity);
+    p.squashY = 0.84 - 0.22 * Math.min(1, intensity);
+    p.recoilY = 2 + 4 * Math.min(1, intensity);
     this._sfx('plunge');
-    this.hitstopTimer = Math.max(this.hitstopTimer, 0.062);
-    this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.026);
-    if (this.camera) {
-      this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.048);
-      this.camera.kickY = 7.5;
+    if (intensity >= 0.45) {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.025 + 0.03 * Math.min(1, intensity));
+      if (intensity >= 0.85) this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.022);
+      if (this.camera) {
+        this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.0 + 0.042 * Math.min(1, intensity));
+        this.camera.kickY = 3 + 5 * Math.min(1, intensity);
+      }
     }
-    this.screenShake = Math.max(this.screenShake, 13);
-    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 24, '#e8f4ff', 0, -175);
-    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 14, '#8b97ad', 0, -95);
-    this._spawnDebris(p.x + p.w * 0.5, p.y + p.h - 4, 7, 'stone_chunk', '#5a6275', '#9aa6bd', 0, -185);
+    this.screenShake = Math.max(this.screenShake, Math.round(3 + 10 * Math.min(1, intensity)));
+    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, Math.round(6 + 14 * Math.min(1, intensity)), intensity >= 0.85 ? '#ffd86b' : '#e8f4ff', 0, -100 - 80 * Math.min(1, intensity));
+    this._spawnDebris(p.x + p.w * 0.5, p.y + p.h - 4, Math.round(2 + 5 * Math.min(1, intensity)), 'stone_chunk', '#5a6275', '#9aa6bd', 0, -120 - 65 * Math.min(1, intensity));
 
-    // Smash nearby closed doors & breakable props on plunge impact
-    this._checkDoorSmash(p.x - 56, p.y - 10, p.w + 112, p.h + 20, p.facing);
-    this._checkBreakableProps(p.x - radius * 0.55, p.y - 12, p.w + radius * 1.1, p.h + 24, p.facing);
+    // Smash directly-adjacent doors & breakable props underneath the blade
+    this._checkDoorSmash(p.x - 24, p.y - 6, p.w + 48, p.h + 14, p.facing);
+    this._checkBreakableProps(p.x - 28, p.y - 8, p.w + 56, p.h + 18, p.facing);
 
-    // Twin expanding ground shockwave arcs
+    // Compact ground-impact dust arc (visual only, scaled to fall height — NO AoE damage!)
+    var dustR = Math.round(26 + 38 * Math.min(1, intensity));
     this.slashArcs.push({
       x: p.x + p.w * 0.5,
       y: p.y + p.h - 4,
-      radius: radius,
+      radius: dustR,
       startAngle: Math.PI,
       endAngle: Math.PI * 2,
       facing: 1,
       style: 'ring',
-      color: '#e8f4ff',
-      life: 0.24,
-      maxLife: 0.24
-    });
-    this.slashArcs.push({
-      x: p.x + p.w * 0.5,
-      y: p.y + p.h - 4,
-      radius: radius * 0.68,
-      startAngle: Math.PI,
-      endAngle: Math.PI * 2,
-      facing: 1,
-      style: 'ring',
-      color: '#ff9c38',
-      life: 0.18,
-      maxLife: 0.18
+      color: intensity >= 0.85 ? '#ffd86b' : '#d8e6f5',
+      life: 0.16,
+      maxLife: 0.16
     });
 
-    var cx = p.x + p.w * 0.5;
-    var cy = p.y + p.h;
-    var fracStacks = this._hasPerk('seismic_plunge') ? 3 : 2;
+    // Final point-blank blade-tip contact check ONLY for foes directly touching the sword on landing
     var targets = this._getAllTargets();
+    if (!p.plungeHitIds) p.plungeHitIds = {};
     for (var i = 0; i < targets.length; i++) {
       var t = targets[i];
-      var tx = t.x + t.w * 0.5;
-      var ty = t.y + t.h * 0.5;
-      if (distSq(cx, cy, tx, ty) <= radius * radius) {
+      if (!t || t.dead || p.plungeHitIds[t.uid]) continue;
+      if (rectOverlap(p.x - 6, p.y, p.w + 12, p.h + 6, t.x, t.y, t.w, t.h)) {
+        p.plungeHitIds[t.uid] = true;
+        var momMult = clamp(0.42 + (fallDist / 190) * 0.95, 0.45, 2.8);
+        if (this._hasPerk('seismic_plunge')) momMult *= 1.25;
+        var tipDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * momMult);
         this._applyHitToTarget(t, {
-          baseDamage: baseDmg,
+          baseDamage: tipDmg,
           virtues: ['bastion', 'temper'],
           gear: p.primary,
-          isHeavy: true,
-          breaksShield: true,
-          status: { type: 'fracture', stacks: fracStacks },
-          stagger: 1.15,
-          knockX: Math.sign(tx - cx || p.facing) * 210
+          isHeavy: fallDist >= 110,
+          isCrit: fallDist >= 200,
+          breaksShield: fallDist >= 110,
+          status: fallDist >= 140 ? { type: 'fracture', stacks: fallDist >= 260 ? 2 : 1 } : null,
+          stagger: clamp(0.35 + fallDist / 240, 0.35, 1.85),
+          knockX: Math.sign((t.x + t.w * 0.5) - (p.x + p.w * 0.5) || p.facing) * (100 + Math.min(180, fallDist * 0.42))
         });
       }
     }
+    p.plungeHitIds = {};
   };
 
   // --------------------------------------------------------------------------
