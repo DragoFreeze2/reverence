@@ -3017,6 +3017,7 @@ body.layout-editing #touch-controls {
   z-index: 55 !important;
   background: rgba(4, 7, 14, 0.45);
   pointer-events: auto;
+  touch-action: none;
 }
 
 body.layout-editing #tbtn-interact {

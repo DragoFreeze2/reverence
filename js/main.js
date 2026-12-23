@@ -636,6 +636,7 @@
         if (!action || !this.touchActions[action]) return;
 
         const onDown = (e) => {
+          if (this.layoutEditing) return;
           e.preventDefault();
           this._unlockAudio();
           this.isTouchDevice = true;
@@ -650,6 +651,7 @@
         };
 
         const onUp = (e) => {
+          if (this.layoutEditing) return;
           e.preventDefault();
           const list = e.changedTouches ? Array.from(e.changedTouches) : [{ identifier: e.pointerId || 1 }];
           for (const t of list) {
@@ -763,6 +765,7 @@
       };
 
       zone.addEventListener('touchstart', (e) => {
+        if (this.layoutEditing) return;
         e.preventDefault();
         this._unlockAudio();
         if (!this.vstick.active && e.changedTouches.length > 0) {
@@ -774,6 +777,7 @@
       }, { passive: false });
 
       zone.addEventListener('touchmove', (e) => {
+        if (this.layoutEditing) return;
         e.preventDefault();
         if (!this.vstick.active) return;
         for (const t of Array.from(e.changedTouches)) {
@@ -926,8 +930,8 @@
         if (entry) {
           const sc = clampVal(Number(entry.scale) || 1, 0.6, 1.6);
           c.el.classList.add('le-custom-pos');
-          c.el.style.left = `${(clampVal(entry.xPct, 0.04, 0.96) * 100).toFixed(2)}%`;
-          c.el.style.top = `${(clampVal(entry.yPct, 0.12, 0.95) * 100).toFixed(2)}%`;
+          c.el.style.left = `${(clampVal(entry.xPct, 0.07, 0.91) * 100).toFixed(2)}%`;
+          c.el.style.top = `${(clampVal(entry.yPct, 0.16, 0.87) * 100).toFixed(2)}%`;
           c.el.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(2)})`;
         } else {
           c.el.classList.remove('le-custom-pos');
@@ -974,34 +978,30 @@
           this._applyCustomLayout();
           selectKey(hit.key);
           this._leDrag = { key: hit.key, pointerId: e.pointerId };
-          try { hit.el.setPointerCapture(e.pointerId); } catch (_) {}
         }, true);
 
-        tc.addEventListener('pointermove', (e) => {
+        window.addEventListener('pointermove', (e) => {
           if (!this.layoutEditing || !this._leDrag || e.pointerId !== this._leDrag.pointerId) return;
           e.preventDefault();
-          e.stopImmediatePropagation();
           const vw = Math.max(1, window.innerWidth);
           const vh = Math.max(1, window.innerHeight);
           const map = this._ensureCustomLayoutSeeded();
           const entry = map[this._leDrag.key] || { xPct: 0.5, yPct: 0.5, scale: 1.0 };
-          entry.xPct = clampVal(e.clientX / vw, 0.05, 0.95);
-          entry.yPct = clampVal(e.clientY / vh, 0.14, 0.94);
+          entry.xPct = clampVal(e.clientX / vw, 0.07, 0.91);
+          entry.yPct = clampVal(e.clientY / vh, 0.16, 0.87);
           map[this._leDrag.key] = entry;
           this._applyCustomLayout();
-        }, true);
+        }, { passive: false });
 
         const endDrag = (e) => {
           if (!this.layoutEditing) return;
           if (this._leDrag && e.pointerId === this._leDrag.pointerId) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
             this._leDrag = null;
             this.saveMeta();
           }
         };
-        tc.addEventListener('pointerup', endDrag, true);
-        tc.addEventListener('pointercancel', endDrag, true);
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
       }
 
       if (this.dom.leSizeSlider) {
