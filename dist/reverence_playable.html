@@ -15514,7 +15514,7 @@ body.layout-editing .le-selected {
     var pcx = p.x + p.w * 0.5;
     var pcy = p.y + p.h * 0.5;
     var bestTarget = null;
-    var bestDist = 96;
+    var bestDist = 118;
     var candidates = this.enemies ? this.enemies.slice() : [];
     if (this.boss && !this.boss.dead) candidates.push(this.boss);
     for (var ci = 0; ci < candidates.length; ci++) {
@@ -15522,7 +15522,7 @@ body.layout-editing .le-selected {
       if (!cand || cand.dead || cand.hp <= 0) continue;
       var dx = (cand.x + (cand.w || 28) * 0.5) - pcx;
       var dy = Math.abs((cand.y + (cand.h || 36) * 0.5) - pcy);
-      if (dy > 52) continue;
+      if (dy > 58) continue;
       var adx = Math.abs(dx);
       // Prefer targets in facing direction, or very close behind (< 36px)
       if ((dx * p.facing >= -12 || adx < 36) && adx < bestDist) {
@@ -15530,15 +15530,19 @@ body.layout-editing .le-selected {
         bestTarget = cand;
       }
     }
+    var isLastCombo = idx === combo.length - 1;
     if (bestTarget) {
       var tdx = (bestTarget.x + (bestTarget.w || 28) * 0.5) - pcx;
       if (Math.abs(tdx) > 10) p.facing = tdx > 0 ? 1 : -1;
-      if (Math.abs(tdx) > 28) {
-        p.vx = p.facing * clamp(Math.abs(tdx) * 4.8, 170, 340);
+      if (Math.abs(tdx) > 24) {
+        p.vx = p.facing * clamp(Math.abs(tdx) * 5.2, isLastCombo ? 235 : 195, 375);
       }
     } else if (p.onGround) {
-      // Crisp micro-step forward even on empty swings for weighty blade momentum
-      p.vx = p.facing * Math.max(Math.abs(p.vx), 125);
+      // Crisp Dead Cells forward lunge step scaled by combo finisher
+      p.vx = p.facing * Math.max(Math.abs(p.vx), isLastCombo ? 225 : 165);
+    } else {
+      // Subtle forward momentum on aerial swings
+      p.vx = p.facing * Math.max(Math.abs(p.vx), 115);
     }
 
     p.attackSlot = 'primary';
@@ -16249,23 +16253,25 @@ body.layout-editing .le-selected {
     }
 
     // Stage 6: Feedback (hitstop, finisher weight, impact frames, micro-zoom punch, sparks, damage numbers)
-    var baseStop = brittleShatter ? 0.072 : (isCrit ? 0.052 : 0.026);
-    if (hit.isFinisher) baseStop += 0.024;
+    var baseStop = brittleShatter ? 0.078 : (isCrit ? 0.062 : 0.036);
+    if (hit.isFinisher) baseStop += 0.028;
     this.hitstopTimer = Math.max(this.hitstopTimer, baseStop);
     if (isCrit || brittleShatter || hit.isFinisher) {
       if (isCrit || brittleShatter) {
-        this.impactFrameTimer = Math.max(this.impactFrameTimer, brittleShatter ? 0.042 : 0.032);
+        this.impactFrameTimer = Math.max(this.impactFrameTimer, brittleShatter ? 0.045 : 0.036);
       }
       if (this.camera) {
-        var z = brittleShatter ? 1.065 : (isCrit ? 1.045 : 1.04);
+        var z = brittleShatter ? 1.07 : (isCrit ? 1.052 : 1.045);
         this.camera.zoom = Math.max(this.camera.zoom || 1.0, z);
       }
+    } else if (this.camera) {
+      this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.018);
     }
     if (this.camera) {
       var kickDir = hit.knockX ? Math.sign(hit.knockX) : (this.player ? this.player.facing : 1);
-      var kickMag = brittleShatter ? 11 : (isCrit ? 8 : (hit.isFinisher ? 7 : 3.5));
+      var kickMag = brittleShatter ? 12 : (isCrit ? 9.5 : (hit.isFinisher ? 8 : 4.5));
       this.camera.kickX = kickDir * kickMag;
-      this.camera.kickY = (isCrit || hit.isFinisher) ? -2.5 : -1.0;
+      this.camera.kickY = (isCrit || hit.isFinisher) ? -3.0 : -1.2;
     }
     var shakeAmt = (isCrit ? 7 : 3) + (hit.isFinisher ? 3 : 0);
     this.screenShake = Math.max(this.screenShake, shakeAmt);
