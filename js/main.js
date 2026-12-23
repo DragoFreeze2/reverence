@@ -457,29 +457,14 @@
       if (this.dom.tbtnInteractIcon) {
         this.dom.tbtnInteractIcon.innerHTML = iconSvg('act_enter', 'dc-icon');
       }
-      if (this.dom.btnSoulsRestart) {
-        this.dom.btnSoulsRestart.addEventListener('click', () => {
+      if (this.dom.btnSoulsGitGud) {
+        this.dom.btnSoulsGitGud.addEventListener('click', () => {
           this._unlockAudio();
           this._hideSoulsDeath();
           this.enterMonumentHub();
           if (this.engine && typeof this.engine.startRun === 'function') {
             this.engine.startRun();
           }
-        });
-      }
-      if (this.dom.btnSoulsGitGud) {
-        this.dom.btnSoulsGitGud.addEventListener('click', () => {
-          this._unlockAudio();
-          this._hideSoulsDeath();
-          this.enterMonumentHub();
-          if (this.engine && this.engine.interactables && this.engine.player) {
-            const pillar = this.engine.interactables.find((it) => it.kind === 'sparring_pillar');
-            if (pillar) {
-              this.engine.player.x = pillar.x - 58;
-              this.engine.player.facing = 1;
-            }
-          }
-          this.showToast('GET GUD — PRACTICE AT THE SPARRING PILLAR', 'gold');
         });
       }
       if (this.dom.btnSoulsQuit) {
