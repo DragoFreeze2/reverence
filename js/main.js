@@ -1586,8 +1586,15 @@
       const tileSize = state.world.tileSize || 32;
       const w = state.world.width || ((state.world.cols || 75) * tileSize);
       const h = state.world.height || ((state.world.rows || 25) * tileSize);
-      const sx = cw / Math.max(1, w);
+
+      // Dead Cells style player-centered local minimap (~3.5 rooms wide) for large biomes; full-map for Hub/Passage/Boss
+      const p = state.player;
+      const viewW = w > 2800 ? 2560 : w;
+      const pcx = p ? (p.x + (p.w || 22) * 0.5) : (w * 0.5);
+      const camLeft = Math.max(0, Math.min(w - viewW, pcx - viewW * 0.5));
+      const sx = cw / Math.max(1, viewW);
       const sy = ch / Math.max(1, h);
+      const mx = (wx) => (wx - camLeft) * sx;
 
       // Tile grid with exact standardized tile IDs:
       // 1=SOLID, 2=PLATFORM, 3=BREAKABLE (amber), 4=WATER (cyan), 5=SPIKE (crimson), 6=BREAKABLE_WALL (dim gold)
@@ -1595,22 +1602,24 @@
         const tiles = state.world.tiles;
         const rows = state.world.rows || tiles.length;
         const cols = state.world.cols || (tiles[0] ? tiles[0].length : 0);
-        const tw = Math.max(1, tileSize * sx);
-        const th = Math.max(1, tileSize * sy);
+        const startCol = Math.max(0, Math.floor(camLeft / tileSize) - 1);
+        const endCol = Math.min(cols - 1, Math.ceil((camLeft + viewW) / tileSize) + 1);
+        const tw = Math.max(1.2, tileSize * sx + 0.3);
+        const th = Math.max(1.2, tileSize * sy + 0.3);
         for (let r = 0; r < rows; r++) {
           const row = tiles[r];
           if (!row) continue;
-          for (let c = 0; c < cols; c++) {
+          for (let c = startCol; c <= endCol; c++) {
             const t = row[c];
             if (!t) continue;
-            if (t === 1) ctx.fillStyle = 'rgba(130, 145, 175, 0.52)';
-            else if (t === 2) ctx.fillStyle = 'rgba(182, 198, 226, 0.42)';
+            if (t === 1) ctx.fillStyle = 'rgba(130, 148, 182, 0.56)';
+            else if (t === 2) ctx.fillStyle = 'rgba(196, 212, 240, 0.50)';
             else if (t === 3) ctx.fillStyle = '#e09a3e';
             else if (t === 4) ctx.fillStyle = '#45c4e8';
             else if (t === 5) ctx.fillStyle = '#e03c45';
-            else if (t === 6) ctx.fillStyle = '#b89a4a';
+            else if (t === 6) ctx.fillStyle = '#d4b45a';
             else continue;
-            ctx.fillRect(c * tileSize * sx, r * tileSize * sy, tw, th);
+            ctx.fillRect(mx(c * tileSize), r * tileSize * sy, tw, th);
           }
         }
       } else {
@@ -1619,7 +1628,7 @@
         if (Array.isArray(plats)) {
           for (let i = 0; i < plats.length; i++) {
             const pl = plats[i];
-            ctx.fillRect(pl.x * sx, pl.y * sy, Math.max(1.5, pl.w * sx), Math.max(1.5, pl.h * sy));
+            ctx.fillRect(mx(pl.x), pl.y * sy, Math.max(1.5, pl.w * sx), Math.max(1.5, pl.h * sy));
           }
         }
       }
@@ -1631,17 +1640,20 @@
         for (let i = 0; i < doors.length; i++) {
           const d = doors[i];
           if (d.state === 'smashed' || d.state === 'open' || d.intact === false) continue;
-          ctx.fillRect(d.x * sx, d.y * sy, Math.max(1.5, (d.w || 16) * sx), Math.max(3, (d.h || 96) * sy));
+          const dx = mx(d.x);
+          if (dx < -4 || dx > cw + 4) continue;
+          ctx.fillRect(dx, d.y * sy, Math.max(1.8, (d.w || 16) * sx), Math.max(3, (d.h || 96) * sy));
         }
       }
 
-      // Interactables (Fountain=emerald, Reward Door=gold, Virtue=gold diamond, Biome Door=bright arch)
+      // Interactables (Fountain=emerald, Reward Door=gold, Power Scroll=gold, Biome Door=bright arch)
       const inters = state.interactables || [];
       for (let i = 0; i < inters.length; i++) {
         const it = inters[i];
         if (it.used) continue;
         const k = it.kind || it.type || '';
-        const ix = it.x * sx;
+        const ix = mx(it.x);
+        if (ix < -4 || ix > cw + 4) continue;
         const iy = it.y * sy;
         if (k === 'healing_fountain') {
           ctx.fillStyle = '#2ec27e';
@@ -1667,19 +1679,24 @@
         }
       }
 
-      // Enemies
-      ctx.fillStyle = '#e04b4b';
+      // Enemies (Gold dot for Elites, Crimson for regular foes)
       const enemies = state.enemies || [];
       for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
         if (en.dead || en.hp <= 0) continue;
-        ctx.fillRect(en.x * sx - 1, en.y * sy - 1, 2.2, 2.2);
+        const ex = mx(en.x);
+        if (ex < -3 || ex > cw + 3) continue;
+        ctx.fillStyle = en.isElite ? '#f5c542' : '#e04b4b';
+        const esz = en.isElite ? 3 : 2.2;
+        ctx.fillRect(ex - esz * 0.5, en.y * sy - esz * 0.5, esz, esz);
       }
 
-      // Player
+      // Player Beacon
       if (state.player) {
+        const pxM = mx(state.player.x + (state.player.w || 22) * 0.5);
+        const pyM = (state.player.y + (state.player.h || 42) * 0.5) * sy;
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(state.player.x * sx - 2, state.player.y * sy - 2, 4, 4);
+        ctx.fillRect(pxM - 2, pyM - 2, 4, 4);
       }
     }
 
@@ -1950,6 +1967,9 @@
           break;
 
         case 'run_end':
+          if (this.engine && this.engine.player && this.engine.player.hp > 0 && this.engine.player.state !== 'SHATTERED') {
+            break;
+          }
           this._hideCompareTray();
           this.savedRun = null;
           storageRemove(STORAGE_RUN_KEY);

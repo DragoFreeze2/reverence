@@ -834,6 +834,11 @@
     this.modalOpen = false;
     this.activeModal = null;
     this.paused = false;
+    this.pendingRunEnd = null;
+    this.deathSeqTimer = 0;
+    this.slowMoTimer = 0;
+    this.hitstopTimer = 0;
+    if (this.camera) this.camera.zoom = 1.0;
     this.player = this._createPlayer(288, 420, this.metaSave);
     this.generateBiome('monument_hub', 42, this.sealTier);
     return this.getState();
@@ -859,6 +864,11 @@
     this.modalOpen = false;
     this.activeModal = null;
     this.paused = false;
+    this.pendingRunEnd = null;
+    this.deathSeqTimer = 0;
+    this.slowMoTimer = 0;
+    this.hitstopTimer = 0;
+    if (this.camera) this.camera.zoom = 1.0;
     this.runStats = {
       kills: 0,
       biomesCleared: 0,
@@ -2233,10 +2243,10 @@
       patterns: Array.isArray(bDef.patterns) && bDef.patterns.length ? bDef.patterns : ['pendulum_sweep', 'bell_slam_wave', 'sonic_rings', 'clapper_rain'],
       patternIndex: 0,
       state: 'idle', // 'idle' | 'telegraph' | 'attack' | 'recover'
-      stateTimer: 0.9,
+      stateTimer: 0.35,
       activePattern: null,
       telegraphTimer: 0,
-      telegraphMax: 0.62,
+      telegraphMax: 0.50,
       telegraphProgress: 0,
       parryGlint: false,
       attackProgress: 0,
@@ -2259,9 +2269,9 @@
       aimAngle: Math.PI,
       angle: 0,
       breach: 0,
-      maxBreach: 240,
+      maxBreach: 460,
       stagger: 0,
-      maxStagger: 240,
+      maxStagger: 460,
       breachDecayDelay: 0,
       superArmor: false,
       dead: false,
@@ -2274,7 +2284,6 @@
     this._placePlayerAtSpawn(world);
     this._sfx('boss_bell');
     this.screenShake = Math.max(this.screenShake, 8);
-    this._emit('toast', { text: bDef.name.toUpperCase(), kind: 'boss' });
     return this.getState();
   };
 
@@ -5310,7 +5319,7 @@
     if (b.state === 'idle') {
       b.facing = px < bx ? -1 : 1;
       b.parryStance = false;
-      var targetX = clamp(px + (bx > px ? 200 : -200), TILE * 4, this.world.width - TILE * 4 - b.w);
+      var targetX = clamp(px + (bx > px ? 185 : -185), TILE * 5, this.world.width - TILE * 8 - b.w);
       b.x = lerp(b.x, targetX, dt * 2.1 * pace);
       if (!b.grounded) {
         b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.6) * 18, dt * 3.4);
