@@ -3400,14 +3400,19 @@
     p.squashX = 1.46;
     p.squashY = 0.60;
     p.recoilY = 5;
-    var radius = this._hasPerk('seismic_plunge') ? 210 : 132;
+    var radius = this._hasPerk('seismic_plunge') ? 220 : 148;
     var baseDmg = Math.round((p.primary ? p.primary.baseDamage : 24) * 1.65);
     this._sfx('plunge');
-    this.hitstopTimer = Math.max(this.hitstopTimer, 0.055);
-    this.screenShake = Math.max(this.screenShake, 12);
-    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 22, '#e8f4ff', 0, -170);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.062);
+    this.impactFrameTimer = Math.max(this.impactFrameTimer, 0.026);
+    if (this.camera) {
+      this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.048);
+      this.camera.kickY = 7.5;
+    }
+    this.screenShake = Math.max(this.screenShake, 13);
+    this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 24, '#e8f4ff', 0, -175);
     this._spawnSparks(p.x + p.w * 0.5, p.y + p.h, 14, '#8b97ad', 0, -95);
-    this._spawnDebris(p.x + p.w * 0.5, p.y + p.h - 4, 6, 'stone_chunk', '#5a6275', '#9aa6bd', 0, -180);
+    this._spawnDebris(p.x + p.w * 0.5, p.y + p.h - 4, 7, 'stone_chunk', '#5a6275', '#9aa6bd', 0, -185);
 
     // Smash nearby closed doors & breakable props on plunge impact
     this._checkDoorSmash(p.x - 56, p.y - 10, p.w + 112, p.h + 20, p.facing);
@@ -4642,12 +4647,29 @@
       p.invulnTimer = 0.35;
       p.riposteTimer = 4.0;
       this.runStats.parries++;
-      this.hitstopTimer = 0.072;
-      this.impactFrameTimer = 0.042;
-      if (this.camera) this.camera.zoom = 1.06;
-      this.screenShake = 9;
+      this.hitstopTimer = 0.075;
+      this.impactFrameTimer = 0.045;
+      this.slowMoTimer = Math.max(this.slowMoTimer || 0, 0.14);
+      if (p.skillCooldowns) {
+        p.skillCooldowns[0] = Math.max(0, (p.skillCooldowns[0] || 0) - 1.5);
+        p.skillCooldowns[1] = Math.max(0, (p.skillCooldowns[1] || 0) - 1.5);
+      }
+      if (this.camera) this.camera.zoom = Math.max(this.camera.zoom || 1.0, 1.068);
+      this.screenShake = 10;
       this._sfx('parry');
-      this._spawnSparks(p.x + p.w * 0.5 + p.facing * 20, p.y + p.h * 0.4, 18, '#ffd86b', p.facing * 150, -60);
+      this.slashArcs.push({
+        x: p.x + p.w * 0.5 + p.facing * 14,
+        y: p.y + p.h * 0.45,
+        radius: 64,
+        startAngle: 0,
+        endAngle: Math.PI * 2,
+        facing: 1,
+        style: 'ring',
+        color: '#ffd86b',
+        life: 0.22,
+        maxLife: 0.22
+      });
+      this._spawnSparks(p.x + p.w * 0.5 + p.facing * 20, p.y + p.h * 0.4, 22, '#ffd86b', p.facing * 165, -70);
       this._addFloatingText(p.x + p.w * 0.5, p.y - 18, 'PARRY!', '#ffd86b', true);
 
       if (attacker && !attacker.dead) {
