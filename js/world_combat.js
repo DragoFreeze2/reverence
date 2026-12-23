@@ -879,10 +879,32 @@
         if (prevLoadout.skills[1]) this.player.skills[1] = prevLoadout.skills[1];
       }
     }
-    this.biomeSeed = (Date.now() & 0x7fffffff) || 7777;
+    var rawSeed = (opts && opts.seed) || (metaSave && metaSave.settings && metaSave.settings.customSeed) || '';
+    var seedStr = String(rawSeed || '').trim().toUpperCase();
+    if (!seedStr) {
+      seedStr = String(100000 + Math.floor(Math.random() * 900000));
+    }
+    var hSeed = 2166136261 >>> 0;
+    for (var si = 0; si < seedStr.length; si++) {
+      hSeed ^= seedStr.charCodeAt(si);
+      hSeed = Math.imul(hSeed, 16777619) >>> 0;
+    }
+    this.runSeed = (hSeed & 0x7fffffff) || 7777;
+    this.runSeedCode = seedStr;
+    this.biomeSeed = this._deriveBiomeSeed(this.runSeed, 'shattered_battlements');
     this.generateBiome('shattered_battlements', this.biomeSeed, this.sealTier);
     this._emit('save_request', { reason: 'run_start' });
     return this.getState();
+  };
+
+  GameEngine.prototype._deriveBiomeSeed = function (baseSeed, biomeId) {
+    var s = String(biomeId || 'biome');
+    var h = (Number(baseSeed) || 7777) ^ 0x9e3779b9;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h & 0x7fffffff) || 1337;
   };
 
   GameEngine.prototype.exportRunState = function () {
@@ -1165,8 +1187,12 @@
       this.player.biomeStartTime = this.runStats.elapsed;
     }
 
+    if (!seed && this.runSeed) {
+      this.biomeSeed = this._deriveBiomeSeed(this.runSeed, biomeId);
+    }
     var rng = createRng(this.biomeSeed);
-    var roomCount = clamp(biome.roomCount || 6, 5, 9);
+    var baseRooms = biome.roomCount || 10;
+    var roomCount = clamp(baseRooms + Math.floor(rng() * 3), 8, 16);
     var roomW = 24; // tiles per room (768px)
     var rows = 28;  // 896px tall for rich multi-tier verticality
     var cols = roomCount * roomW + 4;
@@ -1178,53 +1204,51 @@
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
 
-    // Compute per-room variable elevation (floorRow steps -2, 0, +2 within 19..24)
+    // Compute per-room variable elevation (dramatic stepped rises/drops within 18..24)
     var roomFloors = [];
     var curFloor = 22;
     for (var fi = 0; fi < roomCount; fi++) {
       if (fi === 0) {
         curFloor = 22;
       } else if (fi === roomCount - 1) {
-        curFloor = clamp(curFloor, 20, 23);
+        curFloor = clamp(curFloor, 19, 23);
       } else {
         var stepRoll = rng();
         var delta = 0;
         if (biome.id === 'clockwork_belfry') {
-          delta = stepRoll < 0.55 ? -2 : (stepRoll < 0.8 ? 0 : 2);
+          delta = stepRoll < 0.42 ? -2 : (stepRoll < 0.62 ? -3 : (stepRoll < 0.80 ? 0 : 2));
         } else if (biome.id === 'flooded_foundry') {
-          delta = stepRoll < 0.50 ? 2 : (stepRoll < 0.8 ? 0 : -2);
+          delta = stepRoll < 0.42 ? 2 : (stepRoll < 0.62 ? 3 : (stepRoll < 0.80 ? 0 : -2));
         } else {
-          delta = stepRoll < 0.34 ? -2 : (stepRoll < 0.67 ? 0 : 2);
+          delta = stepRoll < 0.25 ? -3 : (stepRoll < 0.48 ? -2 : (stepRoll < 0.65 ? 0 : (stepRoll < 0.85 ? 2 : 3)));
         }
-        curFloor = clamp(curFloor + delta, 19, 24);
+        curFloor = clamp(curFloor + delta, 18, 24);
       }
       roomFloors.push(curFloor);
     }
 
     var tier = Math.max(1, biome.tier || 1);
-    var enemyTarget = clamp(12 + tier * 3 + (this.sealTier || 0) * 2, 12, 28);
+    var enemyTarget = clamp(20 + tier * 5 + (this.sealTier || 0) * 3, 20, 48);
     var enemyPool = Array.isArray(biome.enemyPool) && biome.enemyPool.length
       ? biome.enemyPool
       : ['errant_halberd', 'twin_sabers', 'shield_warden', 'pendulum_turret'];
 
-    var virtueRooms = [];
-    var shrineRooms = [];
-    var loreRooms = [];
-    var cursedRoom = Math.max(2, Math.floor(roomCount * 0.65));
-    var secretRoom = Math.max(1, cursedRoom - 1);
-    if (secretRoom === cursedRoom) secretRoom = 1;
-
-    for (var ri = 1; ri < roomCount - 1; ri++) {
-      if (ri === 1 || ri === Math.floor(roomCount / 2) || (roomCount >= 7 && ri === roomCount - 2)) {
-        virtueRooms.push(ri);
-      }
-      if (ri === 2 || ri === Math.max(3, roomCount - 2)) {
-        shrineRooms.push(ri);
-      }
-      if (ri === 1 || ri === Math.max(2, roomCount - 3)) {
-        loreRooms.push(ri);
-      }
+    // Procedurally shuffle interior room indices from runSeed so every seed has a unique map!
+    var interior = [];
+    for (var ri = 1; ri < roomCount - 1; ri++) interior.push(ri);
+    for (var sh = interior.length - 1; sh > 0; sh--) {
+      var sw = Math.floor(rng() * (sh + 1));
+      var tmpR = interior[sh];
+      interior[sh] = interior[sw];
+      interior[sw] = tmpR;
     }
+
+    var cursedRoom = interior[0] || 2;
+    var secretRoom = interior[1] || 1;
+    var virtueRooms = interior.slice(2, Math.min(interior.length, 6)); // 3-4 Power Scrolls per biome
+    var shrineRooms = interior.slice(0, Math.min(interior.length, 3)); // 2-3 Weapon/Relic Shrines
+    var loreRooms = interior.slice(3, Math.min(interior.length, 5));
+    var eliteRooms = [interior[Math.min(interior.length - 1, 2)], interior[Math.min(interior.length - 1, 5)]];
 
     var spawnedEnemies = 0;
 
@@ -1530,6 +1554,18 @@
           // Slight horizontal jitter when reusing spawn points
           if (e >= enemySpawns.length) {
             enemy.x = clamp(enemy.x + (e % 2 === 0 ? 28 : -28), (rx + 2) * TILE, (rx + roomW - 3) * TILE);
+          }
+          if (e === 0 && eliteRooms.indexOf(rIdx) !== -1) {
+            enemy.isElite = true;
+            enemy.name = 'ELITE ' + enemy.name;
+            enemy.maxHp = Math.round(enemy.maxHp * 2.3);
+            enemy.hp = enemy.maxHp;
+            enemy.damage = Math.round(enemy.damage * 1.35);
+            enemy.speed = Math.round((enemy.speed || 120) * 1.22);
+            enemy.cooldown = Math.max(0.45, (enemy.cooldown || 1.1) * 0.78);
+            enemy.gold = Math.round((enemy.gold || 25) * 2.5);
+            enemy.xpShards = Math.round((enemy.xpShards || 3) * 3);
+            enemy.color = '#f5c542';
           }
           this.enemies.push(enemy);
           spawnedEnemies++;
@@ -5164,9 +5200,9 @@
       }
     }
     if (b.breachDecayDelay > 0) b.breachDecayDelay -= dt;
-    else if (b.breach > 0) b.breach = Math.max(0, b.breach - 10 * dt);
+    else if (b.breach > 0) b.breach = Math.max(0, b.breach - 18 * dt);
     b.stagger = b.breach || 0;
-    b.maxStagger = b.maxBreach || 240;
+    b.maxStagger = b.maxBreach || 460;
 
     this._tickTargetStatuses(b, dt);
     if (b.dead) return;
@@ -5174,27 +5210,35 @@
     // 0.8s boss entrance beat before combat opens
     if (this.bossIntroTimer > 0) return;
 
-    // Phase escalation with phase-break stagger & radial knockback!
+    // Phase escalation with brief phase-break + radial shockwave burst!
     var hpPct = b.hp / b.maxHp;
     if (b.maxPhases >= 3 && hpPct <= 0.34 && b.phase < 3) {
       b.phase = 3;
-      b.staggerTimer = 1.25;
+      b.staggerTimer = 0.65;
       b.parryStance = false;
       b.state = 'recover';
-      b.stateTimer = 0.8;
+      b.stateTimer = 0.45;
       this._sfx('boss_phase');
-      this.screenShake = 14;
-      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 28, b.color, 0, -110);
-      this._emit('toast', { text: 'PHASE III', kind: 'boss' });
-    } else if (hpPct <= 0.58 && b.phase < 2) {
+      this.screenShake = 15;
+      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 32, b.color, 0, -120);
+      this.slashArcs.push({
+        x: b.x + b.w * 0.5, y: b.y + b.h * 0.5, radius: 135, startAngle: 0, endAngle: Math.PI * 2,
+        facing: 1, style: 'ring', color: '#ff4a58', life: 0.35, maxLife: 0.35, crit: true
+      });
+      this._emit('toast', { text: 'PHASE III — ENRAGED', kind: 'boss' });
+    } else if (hpPct <= 0.60 && b.phase < 2) {
       b.phase = 2;
-      b.staggerTimer = 1.15;
+      b.staggerTimer = 0.60;
       b.parryStance = false;
       b.state = 'recover';
-      b.stateTimer = 0.8;
+      b.stateTimer = 0.45;
       this._sfx('boss_phase');
-      this.screenShake = 12;
-      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 22, b.color, 0, -90);
+      this.screenShake = 13;
+      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 24, b.color, 0, -95);
+      this.slashArcs.push({
+        x: b.x + b.w * 0.5, y: b.y + b.h * 0.5, radius: 115, startAngle: 0, endAngle: Math.PI * 2,
+        facing: 1, style: 'ring', color: b.color || '#f5c542', life: 0.32, maxLife: 0.32, crit: true
+      });
       this._emit('toast', { text: 'PHASE II', kind: 'boss' });
     }
 
@@ -5211,17 +5255,17 @@
     var by = b.y + b.h * 0.5;
     var px = p.x + p.w * 0.5;
     var py = p.y + p.h * 0.5;
-    var pace = b.phase === 3 ? 1.42 : (b.phase === 2 ? 1.22 : 1.0);
+    var pace = b.phase === 3 ? 1.62 : (b.phase === 2 ? 1.36 : 1.12);
 
     b.stateTimer -= dt * pace;
 
     if (b.state === 'idle') {
       b.facing = px < bx ? -1 : 1;
       b.parryStance = false;
-      var targetX = clamp(px + (bx > px ? 220 : -220), TILE * 4, this.world.width - TILE * 4 - b.w);
-      b.x = lerp(b.x, targetX, dt * 1.6 * pace);
+      var targetX = clamp(px + (bx > px ? 200 : -200), TILE * 4, this.world.width - TILE * 4 - b.w);
+      b.x = lerp(b.x, targetX, dt * 2.1 * pace);
       if (!b.grounded) {
-        b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.2) * 18, dt * 3);
+        b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.6) * 18, dt * 3.4);
       } else {
         b.y = lerp(b.y, b.homeY, dt * 8);
       }
@@ -5230,7 +5274,7 @@
         b.activePattern = b.patterns[b.patternIndex % b.patterns.length];
         b.patternIndex++;
         b.state = 'telegraph';
-        b.telegraphMax = b.activePattern === 'parry_counter' ? 0.35 : 0.62;
+        b.telegraphMax = b.activePattern === 'parry_counter' ? 0.30 : 0.50;
         b.stateTimer = b.telegraphMax;
         b.telegraphTimer = b.telegraphMax;
         b.attackFired = false;
@@ -6735,6 +6779,8 @@
       hitFlash: this.hitFlash,
       impactFrameTimer: this.impactFrameTimer,
       runStats: this.runStats,
+      runSeed: this.runSeed,
+      runSeedCode: this.runSeedCode || '',
       activePrompt: this.activePrompt,
       metaSave: this.metaSave
     };

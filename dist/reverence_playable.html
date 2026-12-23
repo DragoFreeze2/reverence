@@ -4000,7 +4000,7 @@ body.layout-editing .le-selected {
       },
       ambientType: 'wind',
       enemyPool: ['errant_halberd', 'twin_sabers', 'pendulum_turret', 'shield_warden'],
-      roomCount: 6,
+      roomCount: 10,
       hasWater: false,
       sealRequired: 0
     },
@@ -4021,7 +4021,7 @@ body.layout-editing .le-selected {
       },
       ambientType: 'wind',
       enemyPool: ['errant_halberd', 'twin_sabers', 'thrusting_lance', 'shield_warden', 'siege_wheel'],
-      roomCount: 7,
+      roomCount: 12,
       hasWater: false,
       sealRequired: 0
     },
@@ -4042,7 +4042,7 @@ body.layout-editing .le-selected {
       },
       ambientType: 'foundry',
       enemyPool: ['thrusting_lance', 'shield_warden', 'chained_censer', 'siege_wheel', 'pendulum_turret'],
-      roomCount: 7,
+      roomCount: 12,
       hasWater: true,
       sealRequired: 0
     },
@@ -4063,7 +4063,7 @@ body.layout-editing .le-selected {
       },
       ambientType: 'belfry',
       enemyPool: ['twin_sabers', 'thrusting_lance', 'pendulum_turret', 'chained_censer', 'monolith_obelisk'],
-      roomCount: 8,
+      roomCount: 13,
       hasWater: false,
       sealRequired: 0
     },
@@ -4084,7 +4084,7 @@ body.layout-editing .le-selected {
       },
       ambientType: 'sanctum',
       enemyPool: ['errant_halberd', 'thrusting_lance', 'shield_warden', 'siege_wheel', 'chained_censer', 'monolith_obelisk'],
-      roomCount: 9,
+      roomCount: 14,
       hasWater: false,
       sealRequired: 0
     },
@@ -4105,152 +4105,152 @@ body.layout-editing .le-selected {
       },
       ambientType: 'astral',
       enemyPool: ['twin_sabers', 'thrusting_lance', 'monolith_obelisk', 'chained_censer'],
-      roomCount: 5,
+      roomCount: 10,
       hasWater: false,
       sealRequired: 5
     }
   };
 
   // --------------------------------------------------------------------------
-  // 8. ENEMIES (8 Strictly Non-Living Constructs & Rogue Weapons)
+  // 8. ENEMIES (8 Strictly Non-Living Constructs & Rogue Weapons — Dead Cells Tuning)
   // --------------------------------------------------------------------------
   var ENEMIES = {
     errant_halberd: {
       id: 'errant_halberd',
       name: 'Errant Halberd',
-      hp: 85,
-      damage: 16,
-      speed: 145,
-      range: 74,
-      telegraph: 0.42,
-      cooldown: 1.15,
+      hp: 135,
+      damage: 22,
+      speed: 162,
+      range: 78,
+      telegraph: 0.36,
+      cooldown: 0.90,
       aiType: 'melee_lunge',
-      xpShards: 2,
-      gold: 18,
+      xpShards: 3,
+      gold: 20,
       size: 38,
       color: '#a8b5c7'
     },
     twin_sabers: {
       id: 'twin_sabers',
       name: 'Twin Sabers',
-      hp: 68,
-      damage: 13,
-      speed: 205,
-      range: 56,
-      telegraph: 0.30,
-      cooldown: 0.85,
+      hp: 108,
+      damage: 18,
+      speed: 228,
+      range: 60,
+      telegraph: 0.26,
+      cooldown: 0.68,
       aiType: 'agile_flurry',
-      xpShards: 2,
-      gold: 20,
+      xpShards: 3,
+      gold: 22,
       size: 32,
       color: '#d46a6a'
     },
     thrusting_lance: {
       id: 'thrusting_lance',
       name: 'Thrusting Lance',
-      hp: 95,
-      damage: 21,
-      speed: 165,
-      range: 130,
-      telegraph: 0.48,
-      cooldown: 1.35,
+      hp: 155,
+      damage: 29,
+      speed: 182,
+      range: 138,
+      telegraph: 0.42,
+      cooldown: 1.08,
       aiType: 'charge_pierce',
-      xpShards: 3,
-      gold: 24,
+      xpShards: 4,
+      gold: 26,
       size: 42,
       color: '#d9a44e'
     },
     shield_warden: {
       id: 'shield_warden',
       name: 'Tower-Shield Warden',
-      hp: 145,
-      damage: 22,
-      speed: 95,
-      range: 64,
-      telegraph: 0.55,
-      cooldown: 1.5,
+      hp: 235,
+      damage: 30,
+      speed: 108,
+      range: 68,
+      telegraph: 0.48,
+      cooldown: 1.22,
       aiType: 'front_shield',
-      xpShards: 4,
-      gold: 30,
+      xpShards: 5,
+      gold: 34,
       size: 46,
       color: '#738296'
     },
     pendulum_turret: {
       id: 'pendulum_turret',
       name: 'Pendulum Turret',
-      hp: 75,
-      damage: 18,
+      hp: 118,
+      damage: 25,
       speed: 0,
-      range: 360,
-      telegraph: 0.58,
-      cooldown: 1.85,
+      range: 390,
+      telegraph: 0.50,
+      cooldown: 1.48,
       aiType: 'ranged_bolt',
       xpShards: 3,
-      gold: 22,
+      gold: 24,
       size: 34,
       color: '#c99e4c'
     },
     siege_wheel: {
       id: 'siege_wheel',
       name: 'Rolling Siege-Wheel',
-      hp: 115,
-      damage: 24,
-      speed: 265,
-      range: 240,
-      telegraph: 0.50,
-      cooldown: 1.7,
+      hp: 185,
+      damage: 32,
+      speed: 295,
+      range: 255,
+      telegraph: 0.44,
+      cooldown: 1.35,
       aiType: 'roller_bounce',
-      xpShards: 4,
-      gold: 28,
+      xpShards: 5,
+      gold: 32,
       size: 42,
       color: '#9e533e'
     },
     chained_censer: {
       id: 'chained_censer',
       name: 'Chained Censer',
-      hp: 92,
-      damage: 17,
-      speed: 120,
-      range: 190,
-      telegraph: 0.46,
-      cooldown: 1.6,
+      hp: 148,
+      damage: 24,
+      speed: 138,
+      range: 205,
+      telegraph: 0.40,
+      cooldown: 1.28,
       aiType: 'hover_lob',
-      xpShards: 3,
-      gold: 26,
+      xpShards: 4,
+      gold: 28,
       size: 36,
       color: '#e87635'
     },
     monolith_obelisk: {
       id: 'monolith_obelisk',
       name: 'Monolith Obelisk',
-      hp: 165,
-      damage: 20,
-      speed: 55,
-      range: 250,
-      telegraph: 0.65,
-      cooldown: 2.2,
+      hp: 265,
+      damage: 28,
+      speed: 64,
+      range: 270,
+      telegraph: 0.56,
+      cooldown: 1.75,
       aiType: 'shield_aura_pulse',
-      xpShards: 5,
-      gold: 38,
+      xpShards: 6,
+      gold: 42,
       size: 48,
       color: '#6d62a3'
     }
   };
 
   // --------------------------------------------------------------------------
-  // 9. BOSSES (5 Architectural & Relic Titans)
+  // 9. BOSSES (5 Formidable Multi-Phase Architectural & Relic Titans)
   // --------------------------------------------------------------------------
   var BOSSES = {
     tolling_belfry: {
       id: 'tolling_belfry',
       name: 'The Tolling Belfry',
       subtitle: 'Cracked Cathedral Bell of the Armory',
-      hp: 1250,
-      damage: 26,
-      phases: 2,
+      hp: 3400,
+      damage: 34,
+      phases: 3,
       patterns: ['pendulum_sweep', 'bell_slam_wave', 'sonic_rings', 'clapper_rain'],
-      shards: 25,
-      gold: 160,
+      shards: 35,
+      gold: 220,
       size: 96,
       color: '#c99b49'
     },
@@ -4258,12 +4258,12 @@ body.layout-editing .le-selected {
       id: 'crucible_maw',
       name: 'The Crucible Maw',
       subtitle: 'Rail-Bound Blast Furnace of the Foundry',
-      hp: 1380,
-      damage: 28,
-      phases: 2,
+      hp: 4000,
+      damage: 38,
+      phases: 3,
       patterns: ['slag_surge', 'piston_charge', 'coal_barrage', 'vent_eruption'],
-      shards: 28,
-      gold: 175,
+      shards: 40,
+      gold: 240,
       size: 104,
       color: '#e35e2b'
     },
@@ -4271,12 +4271,12 @@ body.layout-editing .le-selected {
       id: 'astrolabe_sovereign',
       name: 'The Astrolabe Sovereign',
       subtitle: 'Orrery of the Interlocking Rings',
-      hp: 1950,
-      damage: 32,
+      hp: 5600,
+      damage: 44,
       phases: 3,
       patterns: ['solar_beam_sweep', 'orbiting_spears', 'ring_collapse', 'gravity_pulse'],
-      shards: 40,
-      gold: 240,
+      shards: 55,
+      gold: 320,
       size: 110,
       color: '#e6c365'
     },
@@ -4284,12 +4284,12 @@ body.layout-editing .le-selected {
       id: 'edict_champion',
       name: "The Edict's Greatsword",
       subtitle: 'Sovereign Seal & Mirror-Rival Blade',
-      hp: 2600,
-      damage: 36,
+      hp: 7600,
+      damage: 50,
       phases: 3,
       patterns: ['mirror_dash_slash', 'parry_counter', 'chained_pillars', 'seal_barrage'],
-      shards: 60,
-      gold: 340,
+      shards: 80,
+      gold: 440,
       size: 92,
       color: '#e34b4b'
     },
@@ -4297,12 +4297,12 @@ body.layout-editing .le-selected {
       id: 'astral_bell_heart',
       name: 'The Unbroken Bell-Heart',
       subtitle: 'Star-Iron Core of the Eternal Loop',
-      hp: 3600,
-      damage: 42,
+      hp: 11200,
+      damage: 58,
       phases: 3,
       patterns: ['astral_toll_rings', 'astrolabe_crossfire', 'chain_shatter_rain', 'fracture_crescendo'],
-      shards: 100,
-      gold: 500,
+      shards: 130,
+      gold: 650,
       size: 124,
       color: '#f5d97e'
     }
@@ -10727,6 +10727,13 @@ body.layout-editing .le-selected {
       pixCircleRing(ctx, px, py, Math.round(Math.max(w, h) * this._scale * 0.56), '#b88aff', 1);
     }
 
+    // Elite Guardian golden aura ring
+    if (e.isElite) {
+      var elR = Math.round(Math.max(w, h) * this._scale * 0.58 + Math.sin(t * 6) * 1.5);
+      pixCircleRing(ctx, px, py, elR, 'rgba(245, 197, 66, 0.72)', 1);
+      if (lights) lights.push({ x: e.x + w * 0.5, y: e.y + h * 0.5, r: 78, color: '#f5c542', alpha: 0.24 });
+    }
+
     // Pendulum turret live tracked aim laser sightline
     if (kind === 'pendulum_turret' && telegraph) {
       var aim = e.aimAngle !== undefined ? e.aimAngle : (dir > 0 ? 0.12 : Math.PI - 0.12);
@@ -12832,10 +12839,32 @@ body.layout-editing .le-selected {
         if (prevLoadout.skills[1]) this.player.skills[1] = prevLoadout.skills[1];
       }
     }
-    this.biomeSeed = (Date.now() & 0x7fffffff) || 7777;
+    var rawSeed = (opts && opts.seed) || (metaSave && metaSave.settings && metaSave.settings.customSeed) || '';
+    var seedStr = String(rawSeed || '').trim().toUpperCase();
+    if (!seedStr) {
+      seedStr = String(100000 + Math.floor(Math.random() * 900000));
+    }
+    var hSeed = 2166136261 >>> 0;
+    for (var si = 0; si < seedStr.length; si++) {
+      hSeed ^= seedStr.charCodeAt(si);
+      hSeed = Math.imul(hSeed, 16777619) >>> 0;
+    }
+    this.runSeed = (hSeed & 0x7fffffff) || 7777;
+    this.runSeedCode = seedStr;
+    this.biomeSeed = this._deriveBiomeSeed(this.runSeed, 'shattered_battlements');
     this.generateBiome('shattered_battlements', this.biomeSeed, this.sealTier);
     this._emit('save_request', { reason: 'run_start' });
     return this.getState();
+  };
+
+  GameEngine.prototype._deriveBiomeSeed = function (baseSeed, biomeId) {
+    var s = String(biomeId || 'biome');
+    var h = (Number(baseSeed) || 7777) ^ 0x9e3779b9;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h & 0x7fffffff) || 1337;
   };
 
   GameEngine.prototype.exportRunState = function () {
@@ -13118,8 +13147,12 @@ body.layout-editing .le-selected {
       this.player.biomeStartTime = this.runStats.elapsed;
     }
 
+    if (!seed && this.runSeed) {
+      this.biomeSeed = this._deriveBiomeSeed(this.runSeed, biomeId);
+    }
     var rng = createRng(this.biomeSeed);
-    var roomCount = clamp(biome.roomCount || 6, 5, 9);
+    var baseRooms = biome.roomCount || 10;
+    var roomCount = clamp(baseRooms + Math.floor(rng() * 3), 8, 16);
     var roomW = 24; // tiles per room (768px)
     var rows = 28;  // 896px tall for rich multi-tier verticality
     var cols = roomCount * roomW + 4;
@@ -13131,53 +13164,51 @@ body.layout-editing .le-selected {
     this._fillTiles(world, 0, 0, 2, rows, T_SOLID);
     this._fillTiles(world, cols - 2, 0, 2, rows, T_SOLID);
 
-    // Compute per-room variable elevation (floorRow steps -2, 0, +2 within 19..24)
+    // Compute per-room variable elevation (dramatic stepped rises/drops within 18..24)
     var roomFloors = [];
     var curFloor = 22;
     for (var fi = 0; fi < roomCount; fi++) {
       if (fi === 0) {
         curFloor = 22;
       } else if (fi === roomCount - 1) {
-        curFloor = clamp(curFloor, 20, 23);
+        curFloor = clamp(curFloor, 19, 23);
       } else {
         var stepRoll = rng();
         var delta = 0;
         if (biome.id === 'clockwork_belfry') {
-          delta = stepRoll < 0.55 ? -2 : (stepRoll < 0.8 ? 0 : 2);
+          delta = stepRoll < 0.42 ? -2 : (stepRoll < 0.62 ? -3 : (stepRoll < 0.80 ? 0 : 2));
         } else if (biome.id === 'flooded_foundry') {
-          delta = stepRoll < 0.50 ? 2 : (stepRoll < 0.8 ? 0 : -2);
+          delta = stepRoll < 0.42 ? 2 : (stepRoll < 0.62 ? 3 : (stepRoll < 0.80 ? 0 : -2));
         } else {
-          delta = stepRoll < 0.34 ? -2 : (stepRoll < 0.67 ? 0 : 2);
+          delta = stepRoll < 0.25 ? -3 : (stepRoll < 0.48 ? -2 : (stepRoll < 0.65 ? 0 : (stepRoll < 0.85 ? 2 : 3)));
         }
-        curFloor = clamp(curFloor + delta, 19, 24);
+        curFloor = clamp(curFloor + delta, 18, 24);
       }
       roomFloors.push(curFloor);
     }
 
     var tier = Math.max(1, biome.tier || 1);
-    var enemyTarget = clamp(12 + tier * 3 + (this.sealTier || 0) * 2, 12, 28);
+    var enemyTarget = clamp(20 + tier * 5 + (this.sealTier || 0) * 3, 20, 48);
     var enemyPool = Array.isArray(biome.enemyPool) && biome.enemyPool.length
       ? biome.enemyPool
       : ['errant_halberd', 'twin_sabers', 'shield_warden', 'pendulum_turret'];
 
-    var virtueRooms = [];
-    var shrineRooms = [];
-    var loreRooms = [];
-    var cursedRoom = Math.max(2, Math.floor(roomCount * 0.65));
-    var secretRoom = Math.max(1, cursedRoom - 1);
-    if (secretRoom === cursedRoom) secretRoom = 1;
-
-    for (var ri = 1; ri < roomCount - 1; ri++) {
-      if (ri === 1 || ri === Math.floor(roomCount / 2) || (roomCount >= 7 && ri === roomCount - 2)) {
-        virtueRooms.push(ri);
-      }
-      if (ri === 2 || ri === Math.max(3, roomCount - 2)) {
-        shrineRooms.push(ri);
-      }
-      if (ri === 1 || ri === Math.max(2, roomCount - 3)) {
-        loreRooms.push(ri);
-      }
+    // Procedurally shuffle interior room indices from runSeed so every seed has a unique map!
+    var interior = [];
+    for (var ri = 1; ri < roomCount - 1; ri++) interior.push(ri);
+    for (var sh = interior.length - 1; sh > 0; sh--) {
+      var sw = Math.floor(rng() * (sh + 1));
+      var tmpR = interior[sh];
+      interior[sh] = interior[sw];
+      interior[sw] = tmpR;
     }
+
+    var cursedRoom = interior[0] || 2;
+    var secretRoom = interior[1] || 1;
+    var virtueRooms = interior.slice(2, Math.min(interior.length, 6)); // 3-4 Power Scrolls per biome
+    var shrineRooms = interior.slice(0, Math.min(interior.length, 3)); // 2-3 Weapon/Relic Shrines
+    var loreRooms = interior.slice(3, Math.min(interior.length, 5));
+    var eliteRooms = [interior[Math.min(interior.length - 1, 2)], interior[Math.min(interior.length - 1, 5)]];
 
     var spawnedEnemies = 0;
 
@@ -13483,6 +13514,18 @@ body.layout-editing .le-selected {
           // Slight horizontal jitter when reusing spawn points
           if (e >= enemySpawns.length) {
             enemy.x = clamp(enemy.x + (e % 2 === 0 ? 28 : -28), (rx + 2) * TILE, (rx + roomW - 3) * TILE);
+          }
+          if (e === 0 && eliteRooms.indexOf(rIdx) !== -1) {
+            enemy.isElite = true;
+            enemy.name = 'ELITE ' + enemy.name;
+            enemy.maxHp = Math.round(enemy.maxHp * 2.3);
+            enemy.hp = enemy.maxHp;
+            enemy.damage = Math.round(enemy.damage * 1.35);
+            enemy.speed = Math.round((enemy.speed || 120) * 1.22);
+            enemy.cooldown = Math.max(0.45, (enemy.cooldown || 1.1) * 0.78);
+            enemy.gold = Math.round((enemy.gold || 25) * 2.5);
+            enemy.xpShards = Math.round((enemy.xpShards || 3) * 3);
+            enemy.color = '#f5c542';
           }
           this.enemies.push(enemy);
           spawnedEnemies++;
@@ -17117,9 +17160,9 @@ body.layout-editing .le-selected {
       }
     }
     if (b.breachDecayDelay > 0) b.breachDecayDelay -= dt;
-    else if (b.breach > 0) b.breach = Math.max(0, b.breach - 10 * dt);
+    else if (b.breach > 0) b.breach = Math.max(0, b.breach - 18 * dt);
     b.stagger = b.breach || 0;
-    b.maxStagger = b.maxBreach || 240;
+    b.maxStagger = b.maxBreach || 460;
 
     this._tickTargetStatuses(b, dt);
     if (b.dead) return;
@@ -17127,27 +17170,35 @@ body.layout-editing .le-selected {
     // 0.8s boss entrance beat before combat opens
     if (this.bossIntroTimer > 0) return;
 
-    // Phase escalation with phase-break stagger & radial knockback!
+    // Phase escalation with brief phase-break + radial shockwave burst!
     var hpPct = b.hp / b.maxHp;
     if (b.maxPhases >= 3 && hpPct <= 0.34 && b.phase < 3) {
       b.phase = 3;
-      b.staggerTimer = 1.25;
+      b.staggerTimer = 0.65;
       b.parryStance = false;
       b.state = 'recover';
-      b.stateTimer = 0.8;
+      b.stateTimer = 0.45;
       this._sfx('boss_phase');
-      this.screenShake = 14;
-      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 28, b.color, 0, -110);
-      this._emit('toast', { text: 'PHASE III', kind: 'boss' });
-    } else if (hpPct <= 0.58 && b.phase < 2) {
+      this.screenShake = 15;
+      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 32, b.color, 0, -120);
+      this.slashArcs.push({
+        x: b.x + b.w * 0.5, y: b.y + b.h * 0.5, radius: 135, startAngle: 0, endAngle: Math.PI * 2,
+        facing: 1, style: 'ring', color: '#ff4a58', life: 0.35, maxLife: 0.35, crit: true
+      });
+      this._emit('toast', { text: 'PHASE III — ENRAGED', kind: 'boss' });
+    } else if (hpPct <= 0.60 && b.phase < 2) {
       b.phase = 2;
-      b.staggerTimer = 1.15;
+      b.staggerTimer = 0.60;
       b.parryStance = false;
       b.state = 'recover';
-      b.stateTimer = 0.8;
+      b.stateTimer = 0.45;
       this._sfx('boss_phase');
-      this.screenShake = 12;
-      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 22, b.color, 0, -90);
+      this.screenShake = 13;
+      this._spawnSparks(b.x + b.w * 0.5, b.y + b.h * 0.5, 24, b.color, 0, -95);
+      this.slashArcs.push({
+        x: b.x + b.w * 0.5, y: b.y + b.h * 0.5, radius: 115, startAngle: 0, endAngle: Math.PI * 2,
+        facing: 1, style: 'ring', color: b.color || '#f5c542', life: 0.32, maxLife: 0.32, crit: true
+      });
       this._emit('toast', { text: 'PHASE II', kind: 'boss' });
     }
 
@@ -17164,17 +17215,17 @@ body.layout-editing .le-selected {
     var by = b.y + b.h * 0.5;
     var px = p.x + p.w * 0.5;
     var py = p.y + p.h * 0.5;
-    var pace = b.phase === 3 ? 1.42 : (b.phase === 2 ? 1.22 : 1.0);
+    var pace = b.phase === 3 ? 1.62 : (b.phase === 2 ? 1.36 : 1.12);
 
     b.stateTimer -= dt * pace;
 
     if (b.state === 'idle') {
       b.facing = px < bx ? -1 : 1;
       b.parryStance = false;
-      var targetX = clamp(px + (bx > px ? 220 : -220), TILE * 4, this.world.width - TILE * 4 - b.w);
-      b.x = lerp(b.x, targetX, dt * 1.6 * pace);
+      var targetX = clamp(px + (bx > px ? 200 : -200), TILE * 4, this.world.width - TILE * 4 - b.w);
+      b.x = lerp(b.x, targetX, dt * 2.1 * pace);
       if (!b.grounded) {
-        b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.2) * 18, dt * 3);
+        b.y = lerp(b.y, b.homeY + Math.sin(this.time * 2.6) * 18, dt * 3.4);
       } else {
         b.y = lerp(b.y, b.homeY, dt * 8);
       }
@@ -17183,7 +17234,7 @@ body.layout-editing .le-selected {
         b.activePattern = b.patterns[b.patternIndex % b.patterns.length];
         b.patternIndex++;
         b.state = 'telegraph';
-        b.telegraphMax = b.activePattern === 'parry_counter' ? 0.35 : 0.62;
+        b.telegraphMax = b.activePattern === 'parry_counter' ? 0.30 : 0.50;
         b.stateTimer = b.telegraphMax;
         b.telegraphTimer = b.telegraphMax;
         b.attackFired = false;
@@ -18688,6 +18739,8 @@ body.layout-editing .le-selected {
       hitFlash: this.hitFlash,
       impactFrameTimer: this.impactFrameTimer,
       runStats: this.runStats,
+      runSeed: this.runSeed,
+      runSeedCode: this.runSeedCode || '',
       activePrompt: this.activePrompt,
       metaSave: this.metaSave
     };
@@ -21603,7 +21656,9 @@ body.layout-editing .le-selected {
       // Mid-run Pause Card first (Build Snapshot + 4 crisp icon actions)
       if (!showOptions) {
         this.dom.modalTitle.textContent = 'PAUSED';
-        this.dom.modalSubtitle.textContent = (state && state.biome && state.biome.name) ? state.biome.name.toUpperCase() : '';
+        const bName = (state && state.biome && state.biome.name) ? state.biome.name.toUpperCase() : '';
+        const seedTag = (state && state.runSeedCode) ? `SEED ${state.runSeedCode}` : '';
+        this.dom.modalSubtitle.textContent = [bName, seedTag].filter(Boolean).join('  ·  ');
 
         const wrap = document.createElement('div');
         wrap.innerHTML = this._buildSnapshotHTML(state);
@@ -21745,6 +21800,21 @@ body.layout-editing .le-selected {
       dmgWrap.appendChild(dmgRange);
       dmgWrap.appendChild(dmgVal);
       addRow('aegis_shield', 'FOE DMG', dmgWrap);
+
+      // Custom Run Seed (leave blank for random seed every run)
+      const seedInput = document.createElement('input');
+      seedInput.type = 'text';
+      seedInput.maxLength = 12;
+      seedInput.placeholder = 'RANDOM';
+      seedInput.value = s.customSeed || '';
+      seedInput.style.cssText = 'width:104px;padding:4px 8px;background:rgba(12,16,26,0.92);border:1px solid rgba(214,226,248,0.34);border-radius:4px;color:#ffe28a;font-family:var(--font-mono);font-size:11px;font-weight:800;text-transform:uppercase;text-align:center;';
+      seedInput.addEventListener('change', () => {
+        s.customSeed = seedInput.value.trim().toUpperCase();
+        seedInput.value = s.customSeed;
+        this.saveMeta();
+        this.showToast(s.customSeed ? `SEED SET: ${s.customSeed}` : 'SEED: RANDOM', 'gold');
+      });
+      addRow('st_seal', 'RUN SEED', seedInput);
 
       // Customize Touch Button Positions & Sizes
       const layoutBtn = document.createElement('button');

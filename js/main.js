@@ -2903,7 +2903,9 @@
       // Mid-run Pause Card first (Build Snapshot + 4 crisp icon actions)
       if (!showOptions) {
         this.dom.modalTitle.textContent = 'PAUSED';
-        this.dom.modalSubtitle.textContent = (state && state.biome && state.biome.name) ? state.biome.name.toUpperCase() : '';
+        const bName = (state && state.biome && state.biome.name) ? state.biome.name.toUpperCase() : '';
+        const seedTag = (state && state.runSeedCode) ? `SEED ${state.runSeedCode}` : '';
+        this.dom.modalSubtitle.textContent = [bName, seedTag].filter(Boolean).join('  ·  ');
 
         const wrap = document.createElement('div');
         wrap.innerHTML = this._buildSnapshotHTML(state);
@@ -3045,6 +3047,21 @@
       dmgWrap.appendChild(dmgRange);
       dmgWrap.appendChild(dmgVal);
       addRow('aegis_shield', 'FOE DMG', dmgWrap);
+
+      // Custom Run Seed (leave blank for random seed every run)
+      const seedInput = document.createElement('input');
+      seedInput.type = 'text';
+      seedInput.maxLength = 12;
+      seedInput.placeholder = 'RANDOM';
+      seedInput.value = s.customSeed || '';
+      seedInput.style.cssText = 'width:104px;padding:4px 8px;background:rgba(12,16,26,0.92);border:1px solid rgba(214,226,248,0.34);border-radius:4px;color:#ffe28a;font-family:var(--font-mono);font-size:11px;font-weight:800;text-transform:uppercase;text-align:center;';
+      seedInput.addEventListener('change', () => {
+        s.customSeed = seedInput.value.trim().toUpperCase();
+        seedInput.value = s.customSeed;
+        this.saveMeta();
+        this.showToast(s.customSeed ? `SEED SET: ${s.customSeed}` : 'SEED: RANDOM', 'gold');
+      });
+      addRow('st_seal', 'RUN SEED', seedInput);
 
       // Customize Touch Button Positions & Sizes
       const layoutBtn = document.createElement('button');

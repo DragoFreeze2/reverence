@@ -2920,6 +2920,13 @@
       pixCircleRing(ctx, px, py, Math.round(Math.max(w, h) * this._scale * 0.56), '#b88aff', 1);
     }
 
+    // Elite Guardian golden aura ring
+    if (e.isElite) {
+      var elR = Math.round(Math.max(w, h) * this._scale * 0.58 + Math.sin(t * 6) * 1.5);
+      pixCircleRing(ctx, px, py, elR, 'rgba(245, 197, 66, 0.72)', 1);
+      if (lights) lights.push({ x: e.x + w * 0.5, y: e.y + h * 0.5, r: 78, color: '#f5c542', alpha: 0.24 });
+    }
+
     // Pendulum turret live tracked aim laser sightline
     if (kind === 'pendulum_turret' && telegraph) {
       var aim = e.aimAngle !== undefined ? e.aimAngle : (dir > 0 ? 0.12 : Math.PI - 0.12);
