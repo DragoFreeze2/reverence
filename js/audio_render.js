@@ -1364,8 +1364,18 @@
       }
     }
 
-    // 7. Boss (All 5 Articulated Multi-Part Titans)
+    // 7. Boss (All 5 Articulated Multi-Part Titans) + High-Contrast Boss Arena Backdrop Dimming
     if (state.boss && !state.boss.dead && (state.boss.hp === undefined || state.boss.hp > 0)) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 7, 14, 0.52)';
+      ctx.fillRect(0, 0, this._rw, this._rh);
+      ctx.restore();
+      // Subtle high-contrast rim halo behind boss so silhouettes & telegraphs pop cleanly off dark walls
+      var bCx = this._wx(state.boss.x + (state.boss.w || 96) * 0.5);
+      var bCy = this._wy(state.boss.y + (state.boss.h || 96) * 0.5);
+      var bAuraR = Math.round(Math.max(state.boss.w || 96, state.boss.h || 96) * this._scale * 0.62);
+      var auraCol = state.boss.state === 'telegraph' ? 'rgba(255, 72, 86, 0.24)' : 'rgba(245, 208, 128, 0.14)';
+      pixFilledCircle(ctx, bCx, bCy, bAuraR, auraCol);
       this._drawBoss(ctx, state.boss, lightSources, stepDt);
     }
 

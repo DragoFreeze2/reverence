@@ -2711,9 +2711,17 @@ body.death-blackout #interact-banner {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
   background: transparent;
   overflow: hidden;
+}
+
+.souls-death-overlay.is-skipped .souls-band,
+.souls-death-overlay.is-skipped .souls-headline,
+.souls-death-overlay.is-skipped .souls-subline,
+.souls-death-overlay.is-skipped .souls-actions {
+  animation-duration: 0.15s !important;
+  animation-delay: 0s !important;
 }
 
 .souls-death-overlay.hidden {
@@ -9171,8 +9179,18 @@ body.layout-editing .le-selected {
       }
     }
 
-    // 7. Boss (All 5 Articulated Multi-Part Titans)
+    // 7. Boss (All 5 Articulated Multi-Part Titans) + High-Contrast Boss Arena Backdrop Dimming
     if (state.boss && !state.boss.dead && (state.boss.hp === undefined || state.boss.hp > 0)) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(5, 7, 14, 0.52)';
+      ctx.fillRect(0, 0, this._rw, this._rh);
+      ctx.restore();
+      // Subtle high-contrast rim halo behind boss so silhouettes & telegraphs pop cleanly off dark walls
+      var bCx = this._wx(state.boss.x + (state.boss.w || 96) * 0.5);
+      var bCy = this._wy(state.boss.y + (state.boss.h || 96) * 0.5);
+      var bAuraR = Math.round(Math.max(state.boss.w || 96, state.boss.h || 96) * this._scale * 0.62);
+      var auraCol = state.boss.state === 'telegraph' ? 'rgba(255, 72, 86, 0.24)' : 'rgba(245, 208, 128, 0.14)';
+      pixFilledCircle(ctx, bCx, bCy, bAuraR, auraCol);
       this._drawBoss(ctx, state.boss, lightSources, stepDt);
     }
 
@@ -13188,7 +13206,7 @@ body.layout-editing .le-selected {
     }
 
     var tier = Math.max(1, biome.tier || 1);
-    var enemyTarget = clamp(20 + tier * 5 + (this.sealTier || 0) * 3, 20, 48);
+    var enemyTarget = clamp(Math.round(roomCount * (2.5 + tier * 0.45)) + (this.sealTier || 0) * 3, 22, 54);
     var enemyPool = Array.isArray(biome.enemyPool) && biome.enemyPool.length
       ? biome.enemyPool
       : ['errant_halberd', 'twin_sabers', 'shield_warden', 'pendulum_turret'];
@@ -13209,6 +13227,9 @@ body.layout-editing .le-selected {
     var shrineRooms = interior.slice(0, Math.min(interior.length, 3)); // 2-3 Weapon/Relic Shrines
     var loreRooms = interior.slice(3, Math.min(interior.length, 5));
     var eliteRooms = [interior[Math.min(interior.length - 1, 2)], interior[Math.min(interior.length - 1, 5)]];
+    // 2D Multi-Tier Branching Side-Wings (Upper Sky-Vaults + Carved Deep Crypts visible on minimap!)
+    var upperWingRooms = interior.slice(4, Math.min(interior.length, 6));
+    var cryptRooms = interior.slice(6, Math.min(interior.length, 8));
 
     var spawnedEnemies = 0;
 
@@ -13495,6 +13516,49 @@ body.layout-editing .le-selected {
         });
       }
 
+      // 2D Branching Upper Sky-Vault Balcony (vertical exploration wing visible on minimap!)
+      if (upperWingRooms.indexOf(rIdx) !== -1 && floorRow >= 19) {
+        var skyRow = floorRow - 10;
+        this._fillTiles(world, rx + 5, skyRow, 12, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 3, skyRow + 3, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 16, skyRow + 3, 4, 1, T_PLATFORM);
+        world.rooms.push({
+          id: 'sky_wing_' + rIdx,
+          index: world.rooms.length,
+          x: (rx + 4) * TILE,
+          y: Math.max(2, skyRow - 4) * TILE,
+          w: 14 * TILE,
+          h: 5 * TILE,
+          floorRow: skyRow,
+          kind: 'vault',
+          visited: false
+        });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: 65 + tier * 20, x: (rx + 9) * TILE, y: (skyRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: 7 + tier * 3, x: (rx + 12) * TILE, y: (skyRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+      }
+
+      // 2D Branching Carved Deep Crypt Sub-Chamber (drop-through floor shaft + treasure!)
+      if (cryptRooms.indexOf(rIdx) !== -1 && floorRow <= 22) {
+        var cryptFloor = Math.min(rows - 3, floorRow + 4);
+        this._fillTiles(world, rx + 6, floorRow, 12, cryptFloor - floorRow, 0);
+        this._fillTiles(world, rx + 6, floorRow, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 14, floorRow, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 10, floorRow + 2, 4, 1, T_PLATFORM);
+        world.rooms.push({
+          id: 'crypt_wing_' + rIdx,
+          index: world.rooms.length,
+          x: (rx + 6) * TILE,
+          y: floorRow * TILE,
+          w: 12 * TILE,
+          h: (cryptFloor - floorRow) * TILE,
+          floorRow: cryptFloor,
+          kind: 'crypt',
+          visited: false
+        });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: 80 + tier * 25, x: (rx + 11) * TILE, y: (cryptFloor - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: 8 + tier * 3, x: (rx + 13) * TILE, y: (cryptFloor - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+      }
+
       // Spawn enemies strictly at validated grounded spawn points
       if (rIdx > 0 && enemySpawns.length) {
         var roomsLeft = roomCount - rIdx;
@@ -13515,13 +13579,15 @@ body.layout-editing .le-selected {
           if (e >= enemySpawns.length) {
             enemy.x = clamp(enemy.x + (e % 2 === 0 ? 28 : -28), (rx + 2) * TILE, (rx + roomW - 3) * TILE);
           }
-          if (e === 0 && eliteRooms.indexOf(rIdx) !== -1) {
+          if (e === 0 && eliteRooms.indexOf(rIdx) !== -1 && !enemy.isElite) {
             enemy.isElite = true;
-            enemy.name = 'ELITE ' + enemy.name;
-            enemy.maxHp = Math.round(enemy.maxHp * 2.3);
+            if (!/^elite\b/i.test(enemy.name || '')) {
+              enemy.name = 'Elite ' + enemy.name;
+            }
+            enemy.maxHp = Math.round(enemy.maxHp * 2.1);
             enemy.hp = enemy.maxHp;
-            enemy.damage = Math.round(enemy.damage * 1.35);
-            enemy.speed = Math.round((enemy.speed || 120) * 1.22);
+            enemy.damage = Math.round(enemy.damage * 1.32);
+            enemy.speed = Math.round((enemy.speed || 120) * 1.20);
             enemy.cooldown = Math.max(0.45, (enemy.cooldown || 1.1) * 0.78);
             enemy.gold = Math.round((enemy.gold || 25) * 2.5);
             enemy.xpShards = Math.round((enemy.xpShards || 3) * 3);
@@ -14123,7 +14189,7 @@ body.layout-editing .le-selected {
     var maxHp = Math.round((bDef.hp || 1200) * (sealCfg.hpMult || 1.0));
     var isGroundedBoss = (bDef.id === 'crucible_maw' || bDef.id === 'edict_champion');
     var bSize = bDef.size || 92;
-    var homeY = isGroundedBoss ? (floorRow * TILE - bSize) : ((floorRow - 5) * TILE);
+    var homeY = isGroundedBoss ? (floorRow * TILE - bSize) : Math.round((floorRow - 3.6) * TILE);
 
     this.boss = {
       uid: this.nextEntityId++,
@@ -19868,13 +19934,24 @@ body.layout-editing .le-selected {
 
     _showSoulsDeath() {
       this._hideCompareTray();
+      this._soulsShownAt = performance.now();
       document.body.classList.add('death-blackout');
       if (this.dom.soulsDeathOverlay) {
         this.dom.soulsDeathOverlay.classList.remove('hidden');
         this.dom.soulsDeathOverlay.classList.remove('is-active');
+        this.dom.soulsDeathOverlay.classList.remove('is-skipped');
         // Force reflow so Souls slow-fade CSS animations restart cleanly on every death
         void this.dom.soulsDeathOverlay.offsetWidth;
         this.dom.soulsDeathOverlay.classList.add('is-active');
+        if (!this._soulsSkipBound) {
+          this._soulsSkipBound = true;
+          this.dom.soulsDeathOverlay.addEventListener('pointerdown', (e) => {
+            if (e.target && e.target.closest && e.target.closest('.souls-btn')) return;
+            if (performance.now() - (this._soulsShownAt || 0) > 450) {
+              this.dom.soulsDeathOverlay.classList.add('is-skipped');
+            }
+          });
+        }
       }
     }
 
@@ -19882,6 +19959,7 @@ body.layout-editing .le-selected {
       document.body.classList.remove('death-blackout');
       if (this.dom.soulsDeathOverlay) {
         this.dom.soulsDeathOverlay.classList.remove('is-active');
+        this.dom.soulsDeathOverlay.classList.remove('is-skipped');
         this.dom.soulsDeathOverlay.classList.add('hidden');
       }
     }
@@ -20181,15 +20259,16 @@ body.layout-editing .le-selected {
         this.dom.hudSpeed.classList.toggle('hidden', !(p.speedBoostTimer > 0));
       }
 
-      // Biome Banner
+      // Biome Banner (hidden during active boss fight so boss title isn't duplicated above the Boss HP bar)
+      const boss = state.boss;
+      const bossActive = !!(boss && !boss.dead && boss.hp > 0);
       if (state.biome) {
-        this.dom.hudBiomeName.textContent = state.biome.name || 'Iron Citadel';
-        this.dom.hudBiomeSub.textContent = state.biome.tier === 0 ? 'HUB' : (state.mode === 'transition' ? 'PASSAGE' : `T${state.biome.tier}`);
+        this.dom.hudBiomeName.textContent = bossActive ? '' : (state.biome.name || 'Iron Citadel');
+        this.dom.hudBiomeSub.textContent = bossActive ? '' : (state.biome.tier === 0 ? 'HUB' : (state.mode === 'transition' ? 'PASSAGE' : `T${state.biome.tier}`));
       }
 
       // Boss Bar
-      const boss = state.boss;
-      if (boss && !boss.dead && boss.hp > 0) {
+      if (bossActive) {
         this.dom.hudBoss.classList.remove('hidden');
         this.dom.hudBossName.textContent = (boss.name || 'CITADEL TITAN').toUpperCase();
         this.dom.hudBossSub.textContent = boss.phase ? `PHASE ${boss.phase}` : 'TITAN';

@@ -1228,7 +1228,7 @@
     }
 
     var tier = Math.max(1, biome.tier || 1);
-    var enemyTarget = clamp(20 + tier * 5 + (this.sealTier || 0) * 3, 20, 48);
+    var enemyTarget = clamp(Math.round(roomCount * (2.5 + tier * 0.45)) + (this.sealTier || 0) * 3, 22, 54);
     var enemyPool = Array.isArray(biome.enemyPool) && biome.enemyPool.length
       ? biome.enemyPool
       : ['errant_halberd', 'twin_sabers', 'shield_warden', 'pendulum_turret'];
@@ -1249,6 +1249,9 @@
     var shrineRooms = interior.slice(0, Math.min(interior.length, 3)); // 2-3 Weapon/Relic Shrines
     var loreRooms = interior.slice(3, Math.min(interior.length, 5));
     var eliteRooms = [interior[Math.min(interior.length - 1, 2)], interior[Math.min(interior.length - 1, 5)]];
+    // 2D Multi-Tier Branching Side-Wings (Upper Sky-Vaults + Carved Deep Crypts visible on minimap!)
+    var upperWingRooms = interior.slice(4, Math.min(interior.length, 6));
+    var cryptRooms = interior.slice(6, Math.min(interior.length, 8));
 
     var spawnedEnemies = 0;
 
@@ -1535,6 +1538,49 @@
         });
       }
 
+      // 2D Branching Upper Sky-Vault Balcony (vertical exploration wing visible on minimap!)
+      if (upperWingRooms.indexOf(rIdx) !== -1 && floorRow >= 19) {
+        var skyRow = floorRow - 10;
+        this._fillTiles(world, rx + 5, skyRow, 12, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 3, skyRow + 3, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 16, skyRow + 3, 4, 1, T_PLATFORM);
+        world.rooms.push({
+          id: 'sky_wing_' + rIdx,
+          index: world.rooms.length,
+          x: (rx + 4) * TILE,
+          y: Math.max(2, skyRow - 4) * TILE,
+          w: 14 * TILE,
+          h: 5 * TILE,
+          floorRow: skyRow,
+          kind: 'vault',
+          visited: false
+        });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: 65 + tier * 20, x: (rx + 9) * TILE, y: (skyRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: 7 + tier * 3, x: (rx + 12) * TILE, y: (skyRow - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+      }
+
+      // 2D Branching Carved Deep Crypt Sub-Chamber (drop-through floor shaft + treasure!)
+      if (cryptRooms.indexOf(rIdx) !== -1 && floorRow <= 22) {
+        var cryptFloor = Math.min(rows - 3, floorRow + 4);
+        this._fillTiles(world, rx + 6, floorRow, 12, cryptFloor - floorRow, 0);
+        this._fillTiles(world, rx + 6, floorRow, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 14, floorRow, 4, 1, T_PLATFORM);
+        this._fillTiles(world, rx + 10, floorRow + 2, 4, 1, T_PLATFORM);
+        world.rooms.push({
+          id: 'crypt_wing_' + rIdx,
+          index: world.rooms.length,
+          x: (rx + 6) * TILE,
+          y: floorRow * TILE,
+          w: 12 * TILE,
+          h: (cryptFloor - floorRow) * TILE,
+          floorRow: cryptFloor,
+          kind: 'crypt',
+          visited: false
+        });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'gold', value: 80 + tier * 25, x: (rx + 11) * TILE, y: (cryptFloor - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+        this.pickups.push({ uid: this.nextEntityId++, kind: 'shard', value: 8 + tier * 3, x: (rx + 13) * TILE, y: (cryptFloor - 1) * TILE, vx: 0, vy: 0, life: 9999 });
+      }
+
       // Spawn enemies strictly at validated grounded spawn points
       if (rIdx > 0 && enemySpawns.length) {
         var roomsLeft = roomCount - rIdx;
@@ -1555,13 +1601,15 @@
           if (e >= enemySpawns.length) {
             enemy.x = clamp(enemy.x + (e % 2 === 0 ? 28 : -28), (rx + 2) * TILE, (rx + roomW - 3) * TILE);
           }
-          if (e === 0 && eliteRooms.indexOf(rIdx) !== -1) {
+          if (e === 0 && eliteRooms.indexOf(rIdx) !== -1 && !enemy.isElite) {
             enemy.isElite = true;
-            enemy.name = 'ELITE ' + enemy.name;
-            enemy.maxHp = Math.round(enemy.maxHp * 2.3);
+            if (!/^elite\b/i.test(enemy.name || '')) {
+              enemy.name = 'Elite ' + enemy.name;
+            }
+            enemy.maxHp = Math.round(enemy.maxHp * 2.1);
             enemy.hp = enemy.maxHp;
-            enemy.damage = Math.round(enemy.damage * 1.35);
-            enemy.speed = Math.round((enemy.speed || 120) * 1.22);
+            enemy.damage = Math.round(enemy.damage * 1.32);
+            enemy.speed = Math.round((enemy.speed || 120) * 1.20);
             enemy.cooldown = Math.max(0.45, (enemy.cooldown || 1.1) * 0.78);
             enemy.gold = Math.round((enemy.gold || 25) * 2.5);
             enemy.xpShards = Math.round((enemy.xpShards || 3) * 3);
@@ -2163,7 +2211,7 @@
     var maxHp = Math.round((bDef.hp || 1200) * (sealCfg.hpMult || 1.0));
     var isGroundedBoss = (bDef.id === 'crucible_maw' || bDef.id === 'edict_champion');
     var bSize = bDef.size || 92;
-    var homeY = isGroundedBoss ? (floorRow * TILE - bSize) : ((floorRow - 5) * TILE);
+    var homeY = isGroundedBoss ? (floorRow * TILE - bSize) : Math.round((floorRow - 3.6) * TILE);
 
     this.boss = {
       uid: this.nextEntityId++,

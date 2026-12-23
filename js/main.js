@@ -1115,13 +1115,24 @@
 
     _showSoulsDeath() {
       this._hideCompareTray();
+      this._soulsShownAt = performance.now();
       document.body.classList.add('death-blackout');
       if (this.dom.soulsDeathOverlay) {
         this.dom.soulsDeathOverlay.classList.remove('hidden');
         this.dom.soulsDeathOverlay.classList.remove('is-active');
+        this.dom.soulsDeathOverlay.classList.remove('is-skipped');
         // Force reflow so Souls slow-fade CSS animations restart cleanly on every death
         void this.dom.soulsDeathOverlay.offsetWidth;
         this.dom.soulsDeathOverlay.classList.add('is-active');
+        if (!this._soulsSkipBound) {
+          this._soulsSkipBound = true;
+          this.dom.soulsDeathOverlay.addEventListener('pointerdown', (e) => {
+            if (e.target && e.target.closest && e.target.closest('.souls-btn')) return;
+            if (performance.now() - (this._soulsShownAt || 0) > 450) {
+              this.dom.soulsDeathOverlay.classList.add('is-skipped');
+            }
+          });
+        }
       }
     }
 
@@ -1129,6 +1140,7 @@
       document.body.classList.remove('death-blackout');
       if (this.dom.soulsDeathOverlay) {
         this.dom.soulsDeathOverlay.classList.remove('is-active');
+        this.dom.soulsDeathOverlay.classList.remove('is-skipped');
         this.dom.soulsDeathOverlay.classList.add('hidden');
       }
     }
@@ -1428,15 +1440,16 @@
         this.dom.hudSpeed.classList.toggle('hidden', !(p.speedBoostTimer > 0));
       }
 
-      // Biome Banner
+      // Biome Banner (hidden during active boss fight so boss title isn't duplicated above the Boss HP bar)
+      const boss = state.boss;
+      const bossActive = !!(boss && !boss.dead && boss.hp > 0);
       if (state.biome) {
-        this.dom.hudBiomeName.textContent = state.biome.name || 'Iron Citadel';
-        this.dom.hudBiomeSub.textContent = state.biome.tier === 0 ? 'HUB' : (state.mode === 'transition' ? 'PASSAGE' : `T${state.biome.tier}`);
+        this.dom.hudBiomeName.textContent = bossActive ? '' : (state.biome.name || 'Iron Citadel');
+        this.dom.hudBiomeSub.textContent = bossActive ? '' : (state.biome.tier === 0 ? 'HUB' : (state.mode === 'transition' ? 'PASSAGE' : `T${state.biome.tier}`));
       }
 
       // Boss Bar
-      const boss = state.boss;
-      if (boss && !boss.dead && boss.hp > 0) {
+      if (bossActive) {
         this.dom.hudBoss.classList.remove('hidden');
         this.dom.hudBossName.textContent = (boss.name || 'CITADEL TITAN').toUpperCase();
         this.dom.hudBossSub.textContent = boss.phase ? `PHASE ${boss.phase}` : 'TITAN';

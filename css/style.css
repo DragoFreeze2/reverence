@@ -2693,9 +2693,17 @@ body.death-blackout #interact-banner {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
   background: transparent;
   overflow: hidden;
+}
+
+.souls-death-overlay.is-skipped .souls-band,
+.souls-death-overlay.is-skipped .souls-headline,
+.souls-death-overlay.is-skipped .souls-subline,
+.souls-death-overlay.is-skipped .souls-actions {
+  animation-duration: 0.15s !important;
+  animation-delay: 0s !important;
 }
 
 .souls-death-overlay.hidden {
