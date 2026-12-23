@@ -6689,7 +6689,7 @@
     var w = this.world;
     if (p.state === 'SHATTERED') {
       var dtx = p.x + p.w * 0.5 - this.camera.w * 0.5;
-      var dty = p.y + p.h * 0.5 - this.camera.h * 0.34;
+      var dty = p.y + p.h * 0.5 - this.camera.h * 0.24;
       this.camera.tx = dtx;
       this.camera.ty = dty;
       this.camera.x = lerp(this.camera.x, dtx, Math.min(1, dt * 6.5));

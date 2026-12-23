@@ -2710,8 +2710,7 @@ body.death-blackout #interact-banner {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  padding-bottom: calc(28px + var(--safe-bottom));
+  justify-content: center;
   pointer-events: none;
   background: transparent;
   overflow: hidden;
@@ -2725,14 +2724,15 @@ body.death-blackout #interact-banner {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(16px + var(--safe-bottom));
-  height: 126px;
+  top: 50%;
+  height: 112px;
+  transform: translateY(-58%);
   background: linear-gradient(
     180deg,
     rgba(0, 0, 0, 0) 0%,
-    rgba(32, 3, 8, 0.38) 38%,
-    rgba(42, 4, 10, 0.48) 54%,
-    rgba(24, 2, 6, 0.30) 78%,
+    rgba(32, 3, 8, 0.34) 36%,
+    rgba(42, 4, 10, 0.44) 52%,
+    rgba(24, 2, 6, 0.28) 76%,
     rgba(0, 0, 0, 0) 100%
   );
   opacity: 0;
@@ -2751,6 +2751,7 @@ body.death-blackout #interact-banner {
   justify-content: center;
   text-align: center;
   padding: 0 20px;
+  margin-top: 22px;
 }
 
 .souls-headline {
@@ -18641,7 +18642,7 @@ body.layout-editing .le-selected {
     var w = this.world;
     if (p.state === 'SHATTERED') {
       var dtx = p.x + p.w * 0.5 - this.camera.w * 0.5;
-      var dty = p.y + p.h * 0.5 - this.camera.h * 0.34;
+      var dty = p.y + p.h * 0.5 - this.camera.h * 0.24;
       this.camera.tx = dtx;
       this.camera.ty = dty;
       this.camera.x = lerp(this.camera.x, dtx, Math.min(1, dt * 6.5));
