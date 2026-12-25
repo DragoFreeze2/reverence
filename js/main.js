@@ -867,6 +867,7 @@
       if (this.engine && typeof this.engine.setSettings === 'function') {
         this.engine.setSettings({
           autoHit: !!s.autoHit,
+          showHitboxes: !!s.showHitboxes,
           enemyDamageScale: Number(s.enemyDamageScale) || 1.0
         });
       }
@@ -3005,6 +3006,19 @@
         this._renderSettingsModal({ fromTitle, showOptions: true });
       });
       addRow('act_autohit', 'AUTO-HIT', autoBtn);
+
+      // Hitboxes Overlay
+      const hbBtn = document.createElement('button');
+      hbBtn.type = 'button';
+      hbBtn.className = `btn-forge btn-sm ${s.showHitboxes ? 'btn-gold' : 'btn-ghost'}`;
+      hbBtn.textContent = s.showHitboxes ? 'ON' : 'OFF';
+      hbBtn.addEventListener('click', () => {
+        s.showHitboxes = !s.showHitboxes;
+        this._applySettings();
+        this.saveMeta();
+        this._renderSettingsModal({ fromTitle, showOptions: true });
+      });
+      addRow('act_target', 'HITBOXES', hbBtn);
 
       // Touch Mode
       const touchSel = document.createElement('select');

@@ -354,6 +354,7 @@
     this.interactables = [];
     this.particles = [];
     this.slashArcs = [];
+    this.debugHitboxes = [];
     this.floatingTexts = [];
     this.activePrompt = null;
 
@@ -450,6 +451,7 @@
   GameEngine.prototype.setSettings = function (settings) {
     if (!settings) return;
     if (typeof settings.autoHit === 'boolean') this.settings.autoHit = settings.autoHit;
+    if (typeof settings.showHitboxes === 'boolean') this.settings.showHitboxes = settings.showHitboxes;
     if (typeof settings.enemyDamageScale === 'number') {
       this.settings.enemyDamageScale = clamp(settings.enemyDamageScale, 0.25, 2.0);
     }
@@ -1093,6 +1095,7 @@
     this.interactables = [];
     this.particles = [];
     this.slashArcs = [];
+    this.debugHitboxes = [];
     this.floatingTexts = [];
     this.activePrompt = null;
     this._emit('interact_prompt', null);
@@ -2838,6 +2841,7 @@
       if (Math.abs(moveX) > 0.15) p.facing = moveX > 0 ? 1 : -1;
       var hasSwift = this._hasPerk('swift_temper');
       p.dashTimer = 0.17;
+      p.dashHitIds = {};
       p.dashCooldownMax = hasSwift ? 0.315 : 0.42;
       p.dashCooldown = p.dashCooldownMax;
       p.invulnTimer = 0.22;
@@ -2856,8 +2860,17 @@
       }
     }
 
+    // Decay active debug hitboxes
+    if (this.debugHitboxes && this.debugHitboxes.length) {
+      for (var dhi = this.debugHitboxes.length - 1; dhi >= 0; dhi--) {
+        this.debugHitboxes[dhi].life -= dt;
+        if (this.debugHitboxes[dhi].life <= 0) this.debugHitboxes.splice(dhi, 1);
+      }
+    }
+
     // Active Phase-Dash update
     if (p.dashTimer > 0) {
+      var prevDashX = p.x;
       p.dashTimer -= dt;
       p.vx = p.facing * 760;
       p.vy = 0;
@@ -2874,12 +2887,44 @@
         this._checkDashShock(p);
       }
       this._moveAndCollidePlayer(dt, false, true);
+
+      // Horizontal Blade-Pierce Damage: dashing straight through foes slices them!
+      var dSweepX = Math.min(prevDashX, p.x) - 4;
+      var dSweepW = Math.max(p.w, Math.abs(p.x - prevDashX) + p.w) + 8;
+      var dSweepY = p.y + p.h - 24;
+      var dSweepH = 22;
+      if (this.settings && this.settings.showHitboxes && this.debugHitboxes) {
+        this.debugHitboxes.push({ x: dSweepX, y: dSweepY, w: dSweepW, h: dSweepH, color: '#5cecff', life: 0.08 });
+      }
+      if (!p.dashHitIds) p.dashHitIds = {};
+      var dashTargets = this._getAllTargets();
+      for (var dti = 0; dti < dashTargets.length; dti++) {
+        var dtgt = dashTargets[dti];
+        if (!dtgt || dtgt.dead || p.dashHitIds[dtgt.uid]) continue;
+        if (rectOverlap(dSweepX, dSweepY, dSweepW, dSweepH, dtgt.x, dtgt.y, dtgt.w, dtgt.h)) {
+          p.dashHitIds[dtgt.uid] = true;
+          var dashDmg = Math.max(8, Math.round((p.primary ? p.primary.baseDamage : 24) * 0.58));
+          this._applyHitToTarget(dtgt, {
+            baseDamage: dashDmg,
+            virtues: ['temper', 'flux'],
+            gear: p.primary,
+            isHeavy: false,
+            isCrit: false,
+            stagger: 0.35,
+            knockX: p.facing * 120
+          });
+          this._spawnSparks(dtgt.x + dtgt.w * 0.5, dtgt.y + dtgt.h * 0.45, 9, '#8ce8ff', p.facing * 160, -45);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.022);
+        }
+      }
+
       if (p.dashTimer <= 0) {
         var ceilingAbove = this._isSolidAt(p.x + 3, p.y + 4) || this._isSolidAt(p.x + p.w - 3, p.y + 4);
         if (ceilingAbove && Math.abs(p.vx) > 10) {
           p.dashTimer = 0.04;
         } else {
           p.vx *= 0.42;
+          p.dashHitIds = {};
           p.state = p.onGround ? 'MOVE' : 'AIR_FALL';
         }
       }
@@ -2920,6 +2965,9 @@
       var sweepX = p.x - 6;
       var sweepW = p.w + 12;
       var sweepH = sweepBot - sweepTop;
+      if (this.settings && this.settings.showHitboxes && this.debugHitboxes) {
+        this.debugHitboxes.push({ x: sweepX, y: sweepTop, w: sweepW, h: sweepH, color: '#ff9c38', life: 0.08 });
+      }
       var curFallDist = Math.max(0, p.y - (p.plungeStartY != null ? p.plungeStartY : p.y));
       var targetsDown = this._getAllTargets();
       if (!p.plungeHitIds) p.plungeHitIds = {};
@@ -3858,6 +3906,9 @@
     var hy = p.y - 10;
     var hw = reach;
     var hh = p.h + 20;
+    if (this.settings && this.settings.showHitboxes && this.debugHitboxes) {
+      this.debugHitboxes.push({ x: hx, y: hy, w: hw, h: hh, color: '#ffd86b', life: 0.11 });
+    }
 
     // Smash closed doors, secret cracked walls & dungeon crates/barrels!
     this._checkDoorSmash(hx, hy, hw, hh, p.facing);
@@ -6947,6 +6998,8 @@
       interactables: this.interactables,
       particles: this.particles,
       slashArcs: this.slashArcs,
+      debugHitboxes: this.debugHitboxes,
+      showHitboxes: !!(this.settings && this.settings.showHitboxes),
       floatingTexts: this.floatingTexts,
       camera: this.camera,
       time: this.time,

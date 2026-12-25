@@ -9231,6 +9231,11 @@ body.layout-editing .le-selected {
     // 12. Stepped Pixel Additive Lighting Pools
     this._drawDynamicLights(ctx, lightSources);
 
+    // 12b. Optional Pixel-Accurate Hitbox Overlay (Options -> HITBOXES or H key)
+    if (state.showHitboxes) {
+      this._drawHitboxes(ctx, state);
+    }
+
     // 13. 5x7 Pixel Bitmap Floating Combat Texts
     if (state.floatingTexts && state.floatingTexts.length) {
       this._drawFloatingTexts(ctx, state.floatingTexts);
@@ -11975,6 +11980,69 @@ body.layout-editing .le-selected {
     }
   };
 
+  Renderer.prototype._drawHitboxes = function (ctx, state) {
+    if (!state) return;
+    var sc = this._scale || 1;
+    var drawBox = function (wx, wy, ww, wh, strokeCol, fillCol) {
+      var sx = Math.round(this._wx(wx));
+      var sy = Math.round(this._wy(wy));
+      var sw = Math.max(2, Math.round(ww * sc));
+      var sh = Math.max(2, Math.round(wh * sc));
+      if (fillCol) {
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(sx, sy, sw, sh);
+      }
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+    }.bind(this);
+
+    ctx.save();
+    if (state.doors) {
+      for (var di = 0; di < state.doors.length; di++) {
+        var dr = state.doors[di];
+        if (dr && dr.state === 'closed') {
+          drawBox(dr.x, dr.y, dr.w, dr.h, '#a8b4cc', 'rgba(168,180,204,0.12)');
+        }
+      }
+    }
+    if (state.enemies) {
+      for (var ei = 0; ei < state.enemies.length; ei++) {
+        var e = state.enemies[ei];
+        if (!e || e.dead) continue;
+        drawBox(e.x, e.y, e.w || 28, e.h || 36, '#ff4d6d', 'rgba(255,77,109,0.16)');
+      }
+    }
+    if (state.boss && !state.boss.dead) {
+      var b = state.boss;
+      drawBox(b.x, b.y, b.w || 96, b.h || 96, '#ff3355', 'rgba(255,51,85,0.16)');
+    }
+    if (state.projectiles) {
+      for (var pi = 0; pi < state.projectiles.length; pi++) {
+        var pr = state.projectiles[pi];
+        if (!pr) continue;
+        var r = pr.r || 6;
+        var col = pr.fromPlayer ? '#6bff95' : '#e066ff';
+        var fill = pr.fromPlayer ? 'rgba(107,255,149,0.18)' : 'rgba(224,102,255,0.20)';
+        drawBox(pr.x - r, pr.y - r, r * 2, r * 2, col, fill);
+      }
+    }
+    if (state.player && state.player.state !== 'SHATTERED') {
+      var p = state.player;
+      drawBox(p.x, p.y, p.w, p.h, '#38e8ff', 'rgba(56,232,255,0.14)');
+      if (p.dashTimer > 0) {
+        drawBox(p.x, p.y + p.h - 20, p.w, 20, '#ffffff', 'rgba(140,232,255,0.25)');
+      }
+    }
+    if (state.debugHitboxes) {
+      for (var hi = 0; hi < state.debugHitboxes.length; hi++) {
+        var hb = state.debugHitboxes[hi];
+        drawBox(hb.x, hb.y, hb.w, hb.h, hb.color || '#ffd86b', 'rgba(255,216,107,0.22)');
+      }
+    }
+    ctx.restore();
+  };
+
   REV.SoundEngine = SoundEngine;
   REV.Renderer = Renderer;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -12337,6 +12405,7 @@ body.layout-editing .le-selected {
     this.interactables = [];
     this.particles = [];
     this.slashArcs = [];
+    this.debugHitboxes = [];
     this.floatingTexts = [];
     this.activePrompt = null;
 
@@ -12433,6 +12502,7 @@ body.layout-editing .le-selected {
   GameEngine.prototype.setSettings = function (settings) {
     if (!settings) return;
     if (typeof settings.autoHit === 'boolean') this.settings.autoHit = settings.autoHit;
+    if (typeof settings.showHitboxes === 'boolean') this.settings.showHitboxes = settings.showHitboxes;
     if (typeof settings.enemyDamageScale === 'number') {
       this.settings.enemyDamageScale = clamp(settings.enemyDamageScale, 0.25, 2.0);
     }
@@ -13076,6 +13146,7 @@ body.layout-editing .le-selected {
     this.interactables = [];
     this.particles = [];
     this.slashArcs = [];
+    this.debugHitboxes = [];
     this.floatingTexts = [];
     this.activePrompt = null;
     this._emit('interact_prompt', null);
@@ -14821,6 +14892,7 @@ body.layout-editing .le-selected {
       if (Math.abs(moveX) > 0.15) p.facing = moveX > 0 ? 1 : -1;
       var hasSwift = this._hasPerk('swift_temper');
       p.dashTimer = 0.17;
+      p.dashHitIds = {};
       p.dashCooldownMax = hasSwift ? 0.315 : 0.42;
       p.dashCooldown = p.dashCooldownMax;
       p.invulnTimer = 0.22;
@@ -14839,8 +14911,17 @@ body.layout-editing .le-selected {
       }
     }
 
+    // Decay active debug hitboxes
+    if (this.debugHitboxes && this.debugHitboxes.length) {
+      for (var dhi = this.debugHitboxes.length - 1; dhi >= 0; dhi--) {
+        this.debugHitboxes[dhi].life -= dt;
+        if (this.debugHitboxes[dhi].life <= 0) this.debugHitboxes.splice(dhi, 1);
+      }
+    }
+
     // Active Phase-Dash update
     if (p.dashTimer > 0) {
+      var prevDashX = p.x;
       p.dashTimer -= dt;
       p.vx = p.facing * 760;
       p.vy = 0;
@@ -14857,12 +14938,44 @@ body.layout-editing .le-selected {
         this._checkDashShock(p);
       }
       this._moveAndCollidePlayer(dt, false, true);
+
+      // Horizontal Blade-Pierce Damage: dashing straight through foes slices them!
+      var dSweepX = Math.min(prevDashX, p.x) - 4;
+      var dSweepW = Math.max(p.w, Math.abs(p.x - prevDashX) + p.w) + 8;
+      var dSweepY = p.y + p.h - 24;
+      var dSweepH = 22;
+      if (this.settings && this.settings.showHitboxes && this.debugHitboxes) {
+        this.debugHitboxes.push({ x: dSweepX, y: dSweepY, w: dSweepW, h: dSweepH, color: '#5cecff', life: 0.08 });
+      }
+      if (!p.dashHitIds) p.dashHitIds = {};
+      var dashTargets = this._getAllTargets();
+      for (var dti = 0; dti < dashTargets.length; dti++) {
+        var dtgt = dashTargets[dti];
+        if (!dtgt || dtgt.dead || p.dashHitIds[dtgt.uid]) continue;
+        if (rectOverlap(dSweepX, dSweepY, dSweepW, dSweepH, dtgt.x, dtgt.y, dtgt.w, dtgt.h)) {
+          p.dashHitIds[dtgt.uid] = true;
+          var dashDmg = Math.max(8, Math.round((p.primary ? p.primary.baseDamage : 24) * 0.58));
+          this._applyHitToTarget(dtgt, {
+            baseDamage: dashDmg,
+            virtues: ['temper', 'flux'],
+            gear: p.primary,
+            isHeavy: false,
+            isCrit: false,
+            stagger: 0.35,
+            knockX: p.facing * 120
+          });
+          this._spawnSparks(dtgt.x + dtgt.w * 0.5, dtgt.y + dtgt.h * 0.45, 9, '#8ce8ff', p.facing * 160, -45);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.022);
+        }
+      }
+
       if (p.dashTimer <= 0) {
         var ceilingAbove = this._isSolidAt(p.x + 3, p.y + 4) || this._isSolidAt(p.x + p.w - 3, p.y + 4);
         if (ceilingAbove && Math.abs(p.vx) > 10) {
           p.dashTimer = 0.04;
         } else {
           p.vx *= 0.42;
+          p.dashHitIds = {};
           p.state = p.onGround ? 'MOVE' : 'AIR_FALL';
         }
       }
@@ -14903,6 +15016,9 @@ body.layout-editing .le-selected {
       var sweepX = p.x - 6;
       var sweepW = p.w + 12;
       var sweepH = sweepBot - sweepTop;
+      if (this.settings && this.settings.showHitboxes && this.debugHitboxes) {
+        this.debugHitboxes.push({ x: sweepX, y: sweepTop, w: sweepW, h: sweepH, color: '#ff9c38', life: 0.08 });
+      }
       var curFallDist = Math.max(0, p.y - (p.plungeStartY != null ? p.plungeStartY : p.y));
       var targetsDown = this._getAllTargets();
       if (!p.plungeHitIds) p.plungeHitIds = {};
@@ -15841,6 +15957,9 @@ body.layout-editing .le-selected {
     var hy = p.y - 10;
     var hw = reach;
     var hh = p.h + 20;
+    if (this.settings && this.settings.showHitboxes && this.debugHitboxes) {
+      this.debugHitboxes.push({ x: hx, y: hy, w: hw, h: hh, color: '#ffd86b', life: 0.11 });
+    }
 
     // Smash closed doors, secret cracked walls & dungeon crates/barrels!
     this._checkDoorSmash(hx, hy, hw, hh, p.facing);
@@ -18930,6 +19049,8 @@ body.layout-editing .le-selected {
       interactables: this.interactables,
       particles: this.particles,
       slashArcs: this.slashArcs,
+      debugHitboxes: this.debugHitboxes,
+      showHitboxes: !!(this.settings && this.settings.showHitboxes),
       floatingTexts: this.floatingTexts,
       camera: this.camera,
       time: this.time,
@@ -19818,6 +19939,7 @@ body.layout-editing .le-selected {
       if (this.engine && typeof this.engine.setSettings === 'function') {
         this.engine.setSettings({
           autoHit: !!s.autoHit,
+          showHitboxes: !!s.showHitboxes,
           enemyDamageScale: Number(s.enemyDamageScale) || 1.0
         });
       }
@@ -21956,6 +22078,19 @@ body.layout-editing .le-selected {
         this._renderSettingsModal({ fromTitle, showOptions: true });
       });
       addRow('act_autohit', 'AUTO-HIT', autoBtn);
+
+      // Hitboxes Overlay
+      const hbBtn = document.createElement('button');
+      hbBtn.type = 'button';
+      hbBtn.className = `btn-forge btn-sm ${s.showHitboxes ? 'btn-gold' : 'btn-ghost'}`;
+      hbBtn.textContent = s.showHitboxes ? 'ON' : 'OFF';
+      hbBtn.addEventListener('click', () => {
+        s.showHitboxes = !s.showHitboxes;
+        this._applySettings();
+        this.saveMeta();
+        this._renderSettingsModal({ fromTitle, showOptions: true });
+      });
+      addRow('act_target', 'HITBOXES', hbBtn);
 
       // Touch Mode
       const touchSel = document.createElement('select');

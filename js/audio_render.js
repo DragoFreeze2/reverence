@@ -1411,6 +1411,11 @@
     // 12. Stepped Pixel Additive Lighting Pools
     this._drawDynamicLights(ctx, lightSources);
 
+    // 12b. Optional Pixel-Accurate Hitbox Overlay (Options -> HITBOXES or H key)
+    if (state.showHitboxes) {
+      this._drawHitboxes(ctx, state);
+    }
+
     // 13. 5x7 Pixel Bitmap Floating Combat Texts
     if (state.floatingTexts && state.floatingTexts.length) {
       this._drawFloatingTexts(ctx, state.floatingTexts);
@@ -4153,6 +4158,69 @@
       ctx.fillStyle = 'rgba(255,255,255,' + clamp(hitFlash, 0, 0.45) + ')';
       ctx.fillRect(0, 0, w, h);
     }
+  };
+
+  Renderer.prototype._drawHitboxes = function (ctx, state) {
+    if (!state) return;
+    var sc = this._scale || 1;
+    var drawBox = function (wx, wy, ww, wh, strokeCol, fillCol) {
+      var sx = Math.round(this._wx(wx));
+      var sy = Math.round(this._wy(wy));
+      var sw = Math.max(2, Math.round(ww * sc));
+      var sh = Math.max(2, Math.round(wh * sc));
+      if (fillCol) {
+        ctx.fillStyle = fillCol;
+        ctx.fillRect(sx, sy, sw, sh);
+      }
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx + 0.5, sy + 0.5, sw - 1, sh - 1);
+    }.bind(this);
+
+    ctx.save();
+    if (state.doors) {
+      for (var di = 0; di < state.doors.length; di++) {
+        var dr = state.doors[di];
+        if (dr && dr.state === 'closed') {
+          drawBox(dr.x, dr.y, dr.w, dr.h, '#a8b4cc', 'rgba(168,180,204,0.12)');
+        }
+      }
+    }
+    if (state.enemies) {
+      for (var ei = 0; ei < state.enemies.length; ei++) {
+        var e = state.enemies[ei];
+        if (!e || e.dead) continue;
+        drawBox(e.x, e.y, e.w || 28, e.h || 36, '#ff4d6d', 'rgba(255,77,109,0.16)');
+      }
+    }
+    if (state.boss && !state.boss.dead) {
+      var b = state.boss;
+      drawBox(b.x, b.y, b.w || 96, b.h || 96, '#ff3355', 'rgba(255,51,85,0.16)');
+    }
+    if (state.projectiles) {
+      for (var pi = 0; pi < state.projectiles.length; pi++) {
+        var pr = state.projectiles[pi];
+        if (!pr) continue;
+        var r = pr.r || 6;
+        var col = pr.fromPlayer ? '#6bff95' : '#e066ff';
+        var fill = pr.fromPlayer ? 'rgba(107,255,149,0.18)' : 'rgba(224,102,255,0.20)';
+        drawBox(pr.x - r, pr.y - r, r * 2, r * 2, col, fill);
+      }
+    }
+    if (state.player && state.player.state !== 'SHATTERED') {
+      var p = state.player;
+      drawBox(p.x, p.y, p.w, p.h, '#38e8ff', 'rgba(56,232,255,0.14)');
+      if (p.dashTimer > 0) {
+        drawBox(p.x, p.y + p.h - 20, p.w, 20, '#ffffff', 'rgba(140,232,255,0.25)');
+      }
+    }
+    if (state.debugHitboxes) {
+      for (var hi = 0; hi < state.debugHitboxes.length; hi++) {
+        var hb = state.debugHitboxes[hi];
+        drawBox(hb.x, hb.y, hb.w, hb.h, hb.color || '#ffd86b', 'rgba(255,216,107,0.22)');
+      }
+    }
+    ctx.restore();
   };
 
   REV.SoundEngine = SoundEngine;
