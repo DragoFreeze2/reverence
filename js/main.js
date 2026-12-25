@@ -1154,7 +1154,7 @@
       this._hideCompareTray();
       this._updateTouchVisibility();
       if (this.engine && typeof this.engine.startHub === 'function') {
-        this.engine.startHub(this._toEngineMeta());
+        this.engine.startHub(this._toEngineMeta(), { playAwakening: true });
       }
       this.saveMeta();
     }

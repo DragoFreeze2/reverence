@@ -3525,7 +3525,8 @@
     var dashing = !!p.isDashing || p.dashTimer > 0;
     var wallSlide = !!p.wallSlide || !!p.onWall;
     var plunging = !!p.isPlunging || !!p.plunging || p.state === 'PLUNGE_SLAM';
-    var bob = (dashing || plunging || p.attackTimer > 0) ? 0 : Math.sin(t * 4.2) * 2.8;
+    var awakening = p.state === 'AWAKENING';
+    var bob = (dashing || plunging || awakening || p.attackTimer > 0) ? 0 : Math.sin(t * 4.2) * 2.8;
     var sx = p.squashX || 1;
     var sy = p.squashY || 1;
 
@@ -3541,8 +3542,9 @@
     this._prevBladeAngle = angle;
 
     // Lift hovering hero sword & pommel ribbon cleanly above stone floor bricks (keep world hitbox unchanged!)
-    var hoverLiftPix = plunging ? 0 : 9;
-    var hoverLiftWorld = plunging ? 0 : 13;
+    var awLift = awakening ? (p.awakeningLift || 0) : 0;
+    var hoverLiftPix = plunging ? 0 : (9 + awLift);
+    var hoverLiftWorld = plunging ? 0 : (13 + awLift);
     var visCy = cy - hoverLiftWorld;
     var px = this._wx(cx);
     var py = this._wy(cy + bob) - hoverLiftPix;
@@ -3811,6 +3813,13 @@
     }
     if (p.state === 'SHATTERED' && 'filter' in ctx) {
       ctx.filter = 'brightness(1.48) contrast(1.12)';
+    } else if (awakening && 'filter' in ctx) {
+      var awProg = p.awakeningProgress || 0;
+      if (awProg < 0.33) {
+        ctx.filter = 'brightness(0.68) saturate(0.55)';
+      } else if (awProg < 0.72) {
+        ctx.filter = 'brightness(1.28) contrast(1.08)';
+      }
     }
       if (nanoHero) {
         var nh = Math.round(50 * this._zoom);
@@ -3832,7 +3841,7 @@
         ctx.fillStyle = '#3a2a24';
         ctx.fillRect(-2, 7, 4, 9);
       }
-    if (p.state === 'SHATTERED' && 'filter' in ctx) {
+    if ((p.state === 'SHATTERED' || awakening) && 'filter' in ctx) {
       ctx.filter = 'none';
     }
       // Subtle animated steel edge glint sweeping up the blade every ~2.4s

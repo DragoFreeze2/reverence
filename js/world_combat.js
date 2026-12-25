@@ -828,7 +828,7 @@
   // --------------------------------------------------------------------------
   // Public Lifecycle Methods
   // --------------------------------------------------------------------------
-  GameEngine.prototype.startHub = function (metaSave) {
+  GameEngine.prototype.startHub = function (metaSave, opts) {
     this.metaSave = this._normalizeMeta(metaSave);
     this.sealTier = clamp(this.metaSave.selectedSeal || 0, 0, this.metaSave.maxSealUnlocked || 0);
     this.mode = 'hub';
@@ -840,9 +840,26 @@
     this.deathSeqTimer = 0;
     this.slowMoTimer = 0;
     this.hitstopTimer = 0;
+    this.awakeningTimer = 0;
+    this.awakeningMax = 2.55;
+    this.awakeningStage = 0;
     if (this.camera) this.camera.zoom = 1.0;
     this.player = this._createPlayer(288, 420, this.metaSave);
     this.generateBiome('monument_hub', 42, this.sealTier);
+    if (opts && opts.playAwakening && this.player) {
+      this.awakeningTimer = this.awakeningMax;
+      this.awakeningStage = 0;
+      this.player.state = 'AWAKENING';
+      this.player.bladeAngle = Math.PI + 0.14;
+      this.player.angle = Math.PI + 0.14;
+      this.player.awakeningLift = -14;
+      this.player.awakeningProgress = 0;
+      if (this.camera) {
+        this.camera.zoom = 1.62;
+        this.camera.x = clamp(this.player.x + this.player.w * 0.5 - this.camera.w * 0.5, 0, Math.max(0, this.world.width - this.camera.w));
+        this.camera.y = clamp(this.player.y + this.player.h * 0.5 - this.camera.h * 0.54, 0, Math.max(0, this.world.height - this.camera.h));
+      }
+    }
     return this.getState();
   };
 
@@ -2521,9 +2538,120 @@
         this._emit('run_end', payload);
       }
     }
-    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0) && this.player.state !== 'SHATTERED') {
+    if (this.camera && this.camera.zoom !== 1.0 && !(this.deathSeqTimer > 0) && !(this.awakeningTimer > 0) && this.player.state !== 'SHATTERED') {
       this.camera.zoom = lerp(this.camera.zoom || 1.0, 1.0, Math.min(1, clampedDt * 14));
       if (Math.abs(this.camera.zoom - 1.0) < 0.002) this.camera.zoom = 1.0;
+    }
+
+    // Sword Awakening Intro Sequence ("Coming to Life" from cracked stone)
+    if (this.awakeningTimer > 0 && this.player && this.player.state === 'AWAKENING') {
+      var pAw = this.player;
+      this.awakeningTimer = Math.max(0, this.awakeningTimer - clampedDt);
+      var elAw = (this.awakeningMax || 2.55) - this.awakeningTimer;
+      pAw.awakeningProgress = clamp(elAw / (this.awakeningMax || 2.55), 0, 1);
+      pAw.vx = 0;
+      pAw.vy = 0;
+
+      // Allow instant skip after 0.55s on any action input
+      var skipAw = elAw > 0.55 && inp && (inp.jumpPressed || inp.primaryPressed || inp.dashPressed);
+      if (skipAw) {
+        this.awakeningTimer = 0;
+        elAw = this.awakeningMax || 2.55;
+      }
+
+      if (elAw < 0.85) {
+        // Beat 1: Dormant in stone -> first ember tremor at 0.42s
+        pAw.awakeningLift = -14;
+        pAw.bladeAngle = Math.PI + 0.14;
+        if (elAw >= 0.42) {
+          if (this.awakeningStage < 1) {
+            this.awakeningStage = 1;
+            this._sfx('parry', { pitch: 0.48 });
+            this._spawnSparks(pAw.x + pAw.w * 0.5, pAw.y + pAw.h * 0.35, 8, '#ffd86b', 0, -65);
+          }
+          pAw.recoilX = Math.sin(elAw * 72) * 1.9;
+          if (Math.random() < 0.35) {
+            this._spawnSparks(pAw.x + pAw.w * 0.5 + (Math.random() * 10 - 5), pAw.y + pAw.h - 2, 1, '#9aa6bd', 0, -55);
+          }
+        } else {
+          pAw.recoilX = 0;
+        }
+        if (this.camera) this.camera.zoom = 1.62;
+      } else if (elAw < 1.55) {
+        // Beat 2: Crimson-gold ignition & wrenching upward out of cracked stone
+        var f2 = (elAw - 0.85) / 0.70;
+        if (this.awakeningStage < 2) {
+          this.awakeningStage = 2;
+          this._sfx('plunge');
+          this.screenShake = Math.max(this.screenShake, 8);
+          this._spawnDebris(pAw.x + pAw.w * 0.5, pAw.y + pAw.h - 2, 7, 'stone_chunk', '#5a6275', '#9aa6bd', 0, -165);
+          this._spawnSparks(pAw.x + pAw.w * 0.5, pAw.y + pAw.h * 0.5, 16, '#ff6a4d', 0, -120);
+          this.slashArcs.push({
+            x: pAw.x + pAw.w * 0.5,
+            y: pAw.y + pAw.h - 4,
+            radius: 44,
+            startAngle: Math.PI,
+            endAngle: Math.PI * 2,
+            facing: 1,
+            style: 'ring',
+            color: '#ffd86b',
+            life: 0.28,
+            maxLife: 0.28
+          });
+        }
+        pAw.recoilX = Math.sin(elAw * 88) * (2.6 * (1 - f2 * 0.6));
+        pAw.awakeningLift = lerp(-14, 4, f2 * f2);
+        pAw.bladeAngle = lerp(Math.PI + 0.14, Math.PI, f2);
+        if (Math.random() < 0.55) {
+          this._spawnSparks(pAw.x + pAw.w * 0.5 + (Math.random() * 12 - 6), pAw.y + pAw.h - 2, 1, '#ffd86b', 0, -90);
+        }
+        if (this.camera) this.camera.zoom = lerp(1.62, 1.42, f2);
+      } else {
+        // Beat 3: Break free! Levitate, spin upright into combat stance, pull camera back
+        var f3 = clamp((elAw - 1.55) / 1.0, 0, 1);
+        var ease3 = 1 - Math.pow(1 - f3, 3);
+        if (this.awakeningStage < 3) {
+          this.awakeningStage = 3;
+          this._sfx('virtue');
+          this.screenShake = Math.max(this.screenShake, 6);
+          this._spawnSparks(pAw.x + pAw.w * 0.5, pAw.y + pAw.h * 0.5, 24, '#8ce8ff', 0, -140);
+          this._spawnSparks(pAw.x + pAw.w * 0.5, pAw.y + pAw.h * 0.5, 14, '#ffd86b', 0, -110);
+          this.slashArcs.push({
+            x: pAw.x + pAw.w * 0.5,
+            y: pAw.y + pAw.h * 0.45,
+            radius: 72,
+            startAngle: 0,
+            endAngle: Math.PI * 2,
+            facing: 1,
+            style: 'ring',
+            color: '#8ce8ff',
+            life: 0.32,
+            maxLife: 0.32
+          });
+        }
+        pAw.recoilX = 0;
+        pAw.awakeningLift = lerp(4, 0, ease3);
+        // Smooth upright spin (point-down PI -> full 2*PI upright combat hover)
+        pAw.bladeAngle = Math.PI + ease3 * Math.PI;
+        if (this.camera) this.camera.zoom = lerp(1.42, 1.0, ease3);
+      }
+
+      pAw.angle = pAw.bladeAngle;
+      this.time += clampedDt;
+      this._updateParticlesAndVfx(clampedDt);
+      this._updateCamera(clampedDt);
+
+      if (this.awakeningTimer <= 0) {
+        pAw.state = 'IDLE_HOVER';
+        pAw.bladeAngle = 0;
+        pAw.angle = 0;
+        pAw.recoilX = 0;
+        pAw.awakeningLift = 0;
+        pAw.awakeningProgress = 1;
+        if (this.camera) this.camera.zoom = 1.0;
+      }
+      this._capturePrevInput(inp);
+      return;
     }
 
     // Hitstop freeze frames (micro-pause on impact/crit/parry/shatter)
